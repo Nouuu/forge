@@ -159,7 +159,7 @@ thresholds. CI runs the same script.
 | Run | Config | Measures | Lines / branches / functions / statements |
 |-----|--------|----------|-------------------------------------------|
 | Global | `vitest.config.js` | `lib/**/*.js`, `extension.js`, `prefs.js`, from every test | 90 / 85 / 90 / 90 |
-| Prefs | `vitest.prefs.config.js` | `lib/prefs/**/*.js`, from `tests/unit/prefs/` and `tests/regression/` only | 87 / 89 / 84 / 87 |
+| Prefs | `vitest.prefs.config.js` | `lib/prefs/**/*.js`, from `tests/unit/prefs/` and `tests/regression/` only | 89 / 89 / 85 / 89 |
 
 Vitest 2.1.9 checks every file of the coverage map against the global thresholds, so
 `lib/prefs` gets its own run and its own floor. The prefs report lands in
