@@ -44,8 +44,10 @@ describe("monitor hot-plug", () => {
 
     // The second monitor arrives, then Mutter emits the signal.
     global.display.get_n_monitors.mockReturnValue(2);
-    // The GLib mock runs idle_add callbacks synchronously, so reloadTree lands here.
     ctx.windowManager._onMonitorsChanged();
+    // The settle timer fires (close-spec-gaps-followups:F78); the GLib mock runs
+    // idle_add callbacks synchronously, so reloadTree lands here.
+    ctx.windowManager._onMonitorsSettled();
 
     expect(ctx.tree.findNode("mo1ws0")).not.toBeNull();
     expect(ctx.tree.findNode("mo1ws1")).not.toBeNull();
@@ -61,8 +63,10 @@ describe("monitor hot-plug", () => {
     expect(staleBins.length).toBe(2);
 
     global.display.get_n_monitors.mockReturnValue(1);
-    // The GLib mock runs idle_add callbacks synchronously, so reloadTree lands here.
     ctx.windowManager._onMonitorsChanged();
+    // The settle timer fires (close-spec-gaps-followups:F78); the GLib mock runs
+    // idle_add callbacks synchronously, so reloadTree lands here.
+    ctx.windowManager._onMonitorsSettled();
 
     expect(ctx.tree.findNode("mo1ws0")).toBeNull();
     for (const bin of staleBins) {
@@ -103,10 +107,10 @@ describe("monitor hot-plug", () => {
     const connected = [...Main.layoutManager._handlers.values()];
     expect(connected.map((h) => h.signal)).toContain("monitors-changed");
 
-    // The connected handler is the real one.
-    const reloadSpy = vi.spyOn(wm, "reloadTree").mockImplementation(() => {});
+    // The connected handler is the real one: a changed set arms the settle timer.
+    const settleSpy = vi.spyOn(wm, "_armMonitorSettle");
     Main.layoutManager.emit("monitors-changed");
-    expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
+    expect(settleSpy).toHaveBeenCalled();
 
     wm._removeSignals();
 

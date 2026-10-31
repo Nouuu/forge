@@ -301,6 +301,57 @@ class TestMonitorHotPlug:
                 message="Mutter did not bring the second monitor back",
             )
 
+    def test_quick_unplug_and_replug_keeps_the_layout(self, shell_proxy, three_windows):
+        """close-spec-gaps-followups:F78: a monitor that drops and comes back keeps the layout.
+
+        A DisplayPort MST dock waking from DPMS drops and restores its monitors within a
+        few seconds. Forge reloaded the tree on the transient set, which rebuilds every
+        window flat (a reload restores stacked and tabbed groups, never a split outside
+        them), then reloaded again when
+        the set came back. Now a changed set reloads only once it has held for a few
+        seconds, and the windows Mutter moves meanwhile keep their place in the tree.
+
+        Three windows sit on monitor 1, two of them as a VSPLIT column; the second monitor
+        is removed and restored back to back."""
+        if shell_proxy.get_monitor_count() < 2:
+            pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
+
+        for moved in (1, 2, 3):
+            assert shell_proxy.activate_window_on_monitor(0) == "ok"
+            assert shell_proxy.move_focused_window_to_monitor(1) == "ok"
+            wait_for(
+                lambda: [w for w in shell_proxy.get_windows() if self._on_monitor(w, 1)],
+                predicate=lambda on1, n=moved: len(on1) == n,
+                message=f"setup: {moved} window(s) should sit on monitor 1",
+            )
+        res = shell_proxy.fuzz_drag("rightmost", "leftmost", "bottom")
+        assert isinstance(res, dict) and res.get("ok") and res.get("dropped"), res
+        wait_for(
+            lambda: _cons(shell_proxy.get_forge_tree()),
+            predicate=lambda cons: ("VSPLIT", 2) in cons,
+            message="setup: no VSPLIT column of two on monitor 1",
+        )
+
+        try:
+            shell_proxy.set_virtual_monitor_count(1)
+            shell_proxy.set_virtual_monitor_count(2)
+            wait_for(
+                shell_proxy.get_monitor_count,
+                predicate=lambda n: n == 2,
+                message="Mutter did not bring the second monitor back",
+            )
+            # Absence of a reload can only be read once the settle window (3 s) has passed.
+            time.sleep(4)
+            cons = _cons(shell_proxy.get_forge_tree())
+            assert ("VSPLIT", 2) in cons, f"the column was rebuilt flat: {cons}"
+            wait_for(
+                shell_proxy.get_windows,
+                predicate=lambda ws: len(ws) == 3 and all(self._on_monitor(w, 1) for w in ws),
+                message="the windows did not come back to monitor 1",
+            )
+        finally:
+            shell_proxy.set_virtual_monitor_count(2)
+
     def test_replug_adds_the_scaffold_so_a_moved_window_stays(self, shell_proxy, two_windows):
         if shell_proxy.get_monitor_count() < 2:
             pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")

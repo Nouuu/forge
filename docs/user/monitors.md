@@ -39,7 +39,11 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
 - A report of no monitors is ignored, so a KVM switch, a lock or DPMS off does not
   wipe the tree.
 - The same monitor set (same primary, same geometries) only re-renders the layout.
-- A changed set reloads the tree (`reloadTree()`): Forge rebuilds the `mo{m}ws{n}`
+- A changed set reloads the tree once it has held for 3 seconds with the session
+  unlocked. A set that comes back meanwhile only re-renders, so a dock that drops and
+  restores its monitors when the screens wake keeps the layout, and the windows Mutter
+  moves in between keep their place in the tree.
+- The reload (`reloadTree()`) rebuilds the `mo{m}ws{n}`
   nodes for the new monitors and adds every window back to the tree. Stacked and
   tabbed groups survive the reload when at least two of their windows land back
   together on one monitor. A window closed meanwhile drops out of its group, and a

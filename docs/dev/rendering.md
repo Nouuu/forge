@@ -132,7 +132,13 @@ no `removeMonitor`. `_onMonitorsChanged` therefore reloads, which recreates the
 nodes at the new count and tears down the stale `St.Bin`s in one step. The signal
 is `Main.layoutManager::monitors-changed` — **MetaDisplay does not emit it**
 (forge-0rb6) — and the handler ignores a zero-monitor report so a KVM switch or
-lock does not wipe the tree.
+lock does not wipe the tree. A changed set does not reload at once
+(close-spec-gaps-followups:F78): `_armMonitorSettle` waits `MONITOR_SETTLE_MS` (3 s)
+with the session unlocked, and `_onMonitorsSettled` then renders if the set came back
+to the tree's (`_monitorKey`) or reloads once. While the live set differs,
+`updateMetaWorkspaceMonitor` leaves the windows Mutter moved where they are in the
+tree. A DisplayPort MST dock waking from DPMS drops and restores its monitors several
+times in a few seconds; reloading on each state rebuilt the layout flat.
 
 ## Floating subsystem
 
