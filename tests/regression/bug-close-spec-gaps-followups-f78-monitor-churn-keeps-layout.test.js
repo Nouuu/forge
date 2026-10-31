@@ -1,13 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
-import { LAYOUT_TYPES } from "../../lib/extension/tree.js";
+import { LAYOUT_TYPES, NODE_TYPES } from "../../lib/extension/tree.js";
 import {
   createWindowManagerFixture,
   getWorkspaceAndMonitor,
   createWindowNode,
   createContainerNode,
+  createMockWindow,
 } from "../mocks/helpers/index.js";
+import { Rectangle } from "../mocks/gnome/Meta.js";
 
 /**
  * close-spec-gaps-followups:F78 (live, 2026-10-31, laptop lid closed, two monitors on a
@@ -165,5 +167,133 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     fireTimers();
     flush();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * Review of the fix: the settled reload re-tracks every window through
+ * updateMetaWorkspaceMonitor before it records the new set, so a re-home guard keyed on
+ * "the live set differs from the tree's" blocked the reload's own re-homes and left every
+ * window on the pointer monitor's active workspace. Only a window-entered-monitor waits.
+ * The idle workspace reconcile also re-homed by live monitor during the flux (Mutter flips
+ * a window's workspace when it crosses to or from the primary under
+ * workspaces-only-on-primary); it now waits for the set to settle too.
+ */
+describe("close-spec-gaps-followups:F78: the settled reload still re-homes every window", () => {
+  let ctx, display, wm, timers, pending, nextId, w;
+  const realIdleAdd = GLib.idle_add;
+  const realTimeoutAdd = GLib.timeout_add;
+  const realSourceRemove = GLib.Source.remove;
+
+  function flush() {
+    while (pending.length) pending.shift()();
+  }
+
+  function fireTimers() {
+    timers = timers.filter((t) => t.cb());
+  }
+
+  function setup(monitorCount) {
+    pending = [];
+    timers = [];
+    nextId = 1;
+    GLib.idle_add = (priority, cb) => {
+      pending.push(cb);
+      return pending.length;
+    };
+    GLib.timeout_add = (priority, interval, cb) => {
+      timers.push({ id: nextId, interval, cb });
+      return nextId++;
+    };
+    GLib.Source.remove = (id) => {
+      timers = timers.filter((t) => t.id !== id);
+      return true;
+    };
+    ctx = createWindowManagerFixture({
+      globals: { display: { monitorCount }, workspaceManager: { workspaceCount: 2 } },
+    });
+    display = ctx.display;
+    wm = ctx.windowManager;
+  }
+
+  function mk(id, monitor, ws) {
+    return createMockWindow({
+      id,
+      monitor,
+      workspace: ctx.workspaces[ws],
+      rect: new Rectangle({ x: monitor * 1920, y: 0, width: 800, height: 600 }),
+    });
+  }
+
+  function homeOf(meta) {
+    let p = ctx.tree.findNode(meta)?.parentNode;
+    while (p && p.nodeType !== NODE_TYPES.MONITOR) p = p.parentNode;
+    return p?.nodeValue;
+  }
+
+  function prime() {
+    display.get_tab_list.mockReturnValue(w);
+    wm.reloadTree("prime");
+    flush();
+  }
+
+  afterEach(() => {
+    GLib.idle_add = realIdleAdd;
+    GLib.timeout_add = realTimeoutAdd;
+    GLib.Source.remove = realSourceRemove;
+    ctx.cleanup();
+  });
+
+  it("homes each window on its workspace after a real unplug", () => {
+    setup(2);
+    w = [mk(1, 0, 0), mk(2, 1, 0), mk(3, 0, 1), mk(4, 1, 1)];
+    prime();
+    expect(w.map(homeOf)).toEqual(["mo0ws0", "mo1ws0", "mo0ws1", "mo1ws1"]);
+
+    display.get_n_monitors.mockReturnValue(1);
+    w[1]._monitor = 0;
+    w[3]._monitor = 0;
+    wm._onMonitorsChanged();
+    flush();
+    fireTimers();
+    flush();
+
+    expect(w.map(homeOf)).toEqual(["mo0ws0", "mo0ws0", "mo0ws1", "mo0ws1"]);
+    expect(wm._monitorSettleId).toBeFalsy();
+  });
+
+  it("homes a window on the plugged monitor after a real plug", () => {
+    setup(1);
+    w = [mk(1, 0, 0), mk(2, 0, 1)];
+    prime();
+
+    display.get_n_monitors.mockReturnValue(2);
+    w[1]._monitor = 1;
+    wm._onMonitorsChanged();
+    flush();
+    fireTimers();
+    flush();
+
+    expect(w.map(homeOf)).toEqual(["mo0ws0", "mo1ws1"]);
+  });
+
+  it("leaves the workspace reconcile to the settled set", () => {
+    setup(2);
+    w = [mk(1, 0, 0), mk(2, 1, 0)];
+    prime();
+
+    // Mutter moves monitor 1's window to the primary, then flips its workspace.
+    display.get_n_monitors.mockReturnValue(1);
+    w[1]._monitor = 0;
+    wm._reconcileWindowHomes();
+    expect(homeOf(w[1])).toBe("mo1ws0");
+
+    // The set comes back and Mutter returns the window by its preferred monitor.
+    display.get_n_monitors.mockReturnValue(2);
+    w[1]._monitor = 1;
+    wm._onMonitorsChanged();
+    flush();
+    expect(homeOf(w[1])).toBe("mo1ws0");
+    expect(wm._monitorSettleId).toBeFalsy();
   });
 });

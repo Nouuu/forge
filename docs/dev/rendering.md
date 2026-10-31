@@ -135,10 +135,12 @@ is `Main.layoutManager::monitors-changed` — **MetaDisplay does not emit it**
 lock does not wipe the tree. A changed set does not reload at once
 (close-spec-gaps-followups:F78): `_armMonitorSettle` waits `MONITOR_SETTLE_MS` (3 s)
 with the session unlocked, and `_onMonitorsSettled` then renders if the set came back
-to the tree's (`_monitorKey`) or reloads once. While the live set differs,
-`updateMetaWorkspaceMonitor` leaves the windows Mutter moved where they are in the
-tree. A DisplayPort MST dock waking from DPMS drops and restores its monitors several
-times in a few seconds; reloading on each state rebuilt the layout flat.
+to the tree's (`_monitorKey`) or reloads once. While a settle is pending or the live
+set differs (`_monitorsInFlux`), a `window-entered-monitor` and the idle workspace
+reconcile leave the windows Mutter moved where they are in the tree; the reload itself
+still re-homes every window, and a set that comes back queues one reconcile. A
+DisplayPort MST dock waking from DPMS drops and restores its monitors several times in a
+few seconds; reloading on each state rebuilt the layout flat.
 
 ## Floating subsystem
 

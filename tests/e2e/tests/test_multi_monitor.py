@@ -241,6 +241,16 @@ class TestMonitorHotPlug:
     window_group back through the bridge. The unit fuzzer models it; this proves it.
     """
 
+    @pytest.fixture(autouse=True)
+    def _monitor_settle_done(self, shell_proxy):
+        """A replug arms the settle reload (close-spec-gaps-followups:F78): let it land
+        here, not in the next test's layout."""
+        yield
+        wait_for(
+            shell_proxy.is_monitor_settle_idle,
+            message="the monitor settle reload did not finish",
+        )
+
     @staticmethod
     def _on_monitor(win: dict, index: int) -> bool:
         x = win.get("rect", {}).get("x", 0)
