@@ -317,12 +317,12 @@ class TestMonitorHotPlug:
         A DisplayPort MST dock waking from DPMS drops and restores its monitors within a
         few seconds. Forge reloaded the tree on the transient set, which rebuilds every
         window flat (a reload restores stacked and tabbed groups, never a split outside
-        them), then reloaded again when
-        the set came back. Now a changed set reloads only once it has held for a few
-        seconds, and the windows Mutter moves meanwhile keep their place in the tree.
+        them), then reloaded again when the set came back. Now, near a lock, a changed set
+        reloads only once it has held for a few seconds, and the windows Mutter moves
+        meanwhile keep their place in the tree.
 
-        Three windows sit on monitor 1, two of them as a VSPLIT column; the second monitor
-        is removed and restored back to back."""
+        Three windows sit on monitor 1, two of them as a VSPLIT column; with the session's
+        lock flag set, the second monitor is removed and restored back to back."""
         if shell_proxy.get_monitor_count() < 2:
             pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
 
@@ -343,6 +343,7 @@ class TestMonitorHotPlug:
         )
 
         try:
+            shell_proxy.set_session_lock_flag(True)
             shell_proxy.set_virtual_monitor_count(1)
             shell_proxy.set_virtual_monitor_count(2)
             wait_for(
@@ -360,6 +361,7 @@ class TestMonitorHotPlug:
                 message="the windows did not come back to monitor 1",
             )
         finally:
+            shell_proxy.set_session_lock_flag(False)
             shell_proxy.set_virtual_monitor_count(2)
 
     def test_replug_adds_the_scaffold_so_a_moved_window_stays(self, shell_proxy, two_windows):

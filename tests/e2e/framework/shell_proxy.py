@@ -1268,6 +1268,15 @@ class ShellProxy:
         )
         return json.loads(raw) if isinstance(raw, str) else raw
 
+    def set_session_lock_flag(self, locked: bool) -> None:
+        """Set Main.sessionMode.isLocked, the flag Forge reads to defer monitor changes
+        (close-spec-gaps-followups:F78), without a real lock screen. Reset it after."""
+        self._ensure_bridge()
+        self.eval(
+            "(function(){ Main.sessionMode.isLocked = %s; return 'ok'; })()"
+            % ("true" if locked else "false")
+        )
+
     def is_monitor_settle_idle(self) -> bool:
         """True when no monitor settle is pending and no tree reload is queued.
 

@@ -321,10 +321,14 @@ export default class ForgeExtension extends Extension {
       Logger.info("lock-screen on session change");
       this.keybindings?.disable();
       this._removeIndicator();
+      this._locked = true;
     } else if (session.currentMode === "user" || session.parentMode === "user") {
       Logger.info("user on session change");
       this._addIndicator();
       this.keybindings?.enable();
+      // close-spec-gaps-followups:F78: a dock may still drop its monitors after the unlock.
+      if (this._locked) this.extWm?.noteUnlock();
+      this._locked = false;
     }
   }
 

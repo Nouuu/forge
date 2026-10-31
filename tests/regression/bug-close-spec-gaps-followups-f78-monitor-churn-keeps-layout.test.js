@@ -11,58 +11,90 @@ import {
 } from "../mocks/helpers/index.js";
 import { Rectangle } from "../mocks/gnome/Meta.js";
 
+vi.mock("../../lib/extension/indicator.js", () => ({
+  FeatureIndicator: class FeatureIndicator {
+    quickSettingsItems = [];
+    destroy() {}
+  },
+  FeatureMenuToggle: vi.fn(function FeatureMenuToggle() {
+    this.destroy = vi.fn();
+  }),
+}));
+
+import ForgeExtension from "../../extension.js";
+
 /**
  * close-spec-gaps-followups:F78 (live, 2026-10-31, laptop lid closed, two monitors on a
  * DisplayPort MST dock): after a lock with the screens off, every tab group and window
  * position was back to a flat layout. While the screens woke up, the dock dropped and
  * restored its link three times in 25 seconds (kernel `DM_MST: stopping TM` / `starting
- * TM`), so the monitor set went from two monitors to the built-in display alone and back.
+ * TM`), once more 2 seconds after the unlock, so the monitor set went from two monitors to
+ * the built-in display alone and back.
  *
  * Root cause: `_onMonitorsChanged` reloads the whole tree as soon as the set differs from
  * the one the tree was built for, and the reload records the new set. The first reload ran
  * on the transient set and rebuilt every window flat, the next ones compared against that
  * transient set and reloaded again; the reload restores stacked and tabbed groups, never a
- * split outside them, and snapshots a tree already flattened. Meanwhile each `window-entered-monitor` re-homed the
- * windows Mutter moved to the remaining display one by one, splitting their groups.
+ * split outside them, and snapshots a tree already flattened. Meanwhile each
+ * `window-entered-monitor` re-homed the windows Mutter moved one by one.
  *
- * Fix: while the live set differs from the tree's, re-homes wait and the reload is
- * deferred until the set holds still (and the session is unlocked). A set that comes back
- * to the tree's only renders; a set that settles on something else reloads once.
+ * Fix: while the session is locked and for 30 seconds after the unlock, a changed set
+ * reloads only once it has held for 3 seconds (unlocked), a set that comes back only
+ * renders (the render puts every window back where the tree has it), and the re-homes of
+ * windows Mutter moved wait. Away from a lock a change applies at once, as before, so a
+ * window moved to a monitor just plugged in stays there.
+ *
+ * Review of the first version: the guard also blocked the settled reload's own re-homes
+ * (reloadTree records the new set after re-tracking), so only a `window-entered-monitor`
+ * waits; the idle workspace reconcile waits too (Mutter flips a window's workspace when it
+ * crosses to or from the primary under workspaces-only-on-primary). Deferring every change,
+ * not only the ones near a lock, snapped back a window moved within 3 seconds of a plug.
  */
-describe("close-spec-gaps-followups:F78: a monitor set that drops and returns keeps the layout", () => {
-  let ctx, tree, display, wm, reloadSpy, timers;
-  const realIdleAdd = GLib.idle_add;
-  const realTimeoutAdd = GLib.timeout_add;
-  const realSourceRemove = GLib.Source.remove;
-  let pending, nextId;
+let timers, pending, nextId;
+const realIdleAdd = GLib.idle_add;
+const realTimeoutAdd = GLib.timeout_add;
+const realSourceRemove = GLib.Source.remove;
 
-  function flush() {
-    while (pending.length) pending.shift()();
-  }
+function installClock() {
+  pending = [];
+  timers = [];
+  nextId = 1;
+  GLib.idle_add = (priority, cb) => {
+    pending.push(cb);
+    return pending.length;
+  };
+  GLib.timeout_add = (priority, interval, cb) => {
+    timers.push({ id: nextId, interval, cb });
+    return nextId++;
+  };
+  GLib.Source.remove = (id) => {
+    timers = timers.filter((t) => t.id !== id);
+    return true;
+  };
+}
 
-  // The settle timer as GLib would run it: true keeps it armed.
-  function fireTimers() {
-    timers = timers.filter((t) => t.cb());
-  }
+function restoreClock() {
+  GLib.idle_add = realIdleAdd;
+  GLib.timeout_add = realTimeoutAdd;
+  GLib.Source.remove = realSourceRemove;
+  Main.sessionMode.isLocked = false;
+}
 
+function flush() {
+  while (pending.length) pending.shift()();
+}
+
+// The timers as GLib would run them: true keeps a timer armed.
+function fireTimers() {
+  timers = timers.filter((t) => t.cb());
+}
+
+describe("close-spec-gaps:followups F78: a monitor set that drops and returns keeps the layout", () => {
+  let ctx, tree, display, wm, reloadSpy;
   let column, a, b, group, c, d;
 
   beforeEach(() => {
-    pending = [];
-    timers = [];
-    nextId = 1;
-    GLib.idle_add = (priority, cb) => {
-      pending.push(cb);
-      return pending.length;
-    };
-    GLib.timeout_add = (priority, interval, cb) => {
-      timers.push({ id: nextId, interval, cb });
-      return nextId++;
-    };
-    GLib.Source.remove = (id) => {
-      timers = timers.filter((t) => t.id !== id);
-      return true;
-    };
+    installClock();
     ctx = createWindowManagerFixture({
       globals: { display: { monitorCount: 2 }, workspaceManager: { workspaceCount: 1 } },
     });
@@ -86,12 +118,15 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
   });
 
   afterEach(() => {
-    GLib.idle_add = realIdleAdd;
-    GLib.timeout_add = realTimeoutAdd;
-    GLib.Source.remove = realSourceRemove;
-    Main.sessionMode.isLocked = false;
+    restoreClock();
     ctx.cleanup();
   });
+
+  const lock = () => (Main.sessionMode.isLocked = true);
+  function unlock() {
+    Main.sessionMode.isLocked = false;
+    wm.noteUnlock();
+  }
 
   // Mutter moves the windows of a monitor that leaves, then the shell signals.
   function dropMonitor1() {
@@ -122,7 +157,25 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     expect(group.parentNode).toBe(tree.findNode("mo1ws0"));
   }
 
-  it("keeps every group when a monitor drops and returns", () => {
+  it("keeps every group when a monitor drops and returns under the lock", () => {
+    lock();
+    dropMonitor1();
+    restoreMonitor1();
+    unlock();
+    fireTimers();
+    flush();
+
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expectLayoutKept();
+  });
+
+  it("keeps every group through three drops, the last one after the unlock", () => {
+    lock();
+    dropMonitor1();
+    restoreMonitor1();
+    dropMonitor1();
+    restoreMonitor1();
+    unlock();
     dropMonitor1();
     restoreMonitor1();
     fireTimers();
@@ -132,20 +185,10 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     expectLayoutKept();
   });
 
-  it("keeps every group through three drops in a row", () => {
-    for (let i = 0; i < 3; i++) {
-      dropMonitor1();
-      restoreMonitor1();
-    }
-    fireTimers();
-    flush();
-
-    expect(reloadSpy).not.toHaveBeenCalled();
-    expectLayoutKept();
-  });
-
-  it("reloads once when the new set holds", () => {
+  it("reloads once when the new set holds after the unlock", () => {
+    lock();
     dropMonitor1();
+    unlock();
     expect(reloadSpy).not.toHaveBeenCalled();
 
     fireTimers();
@@ -156,59 +199,39 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
   });
 
   it("waits for the unlock before reloading", () => {
-    Main.sessionMode.isLocked = true;
+    lock();
     dropMonitor1();
     fireTimers();
     flush();
     expect(reloadSpy).not.toHaveBeenCalled();
-    expect(timers).toHaveLength(1);
+    expect(wm._monitorSettleId).toBeTruthy();
 
     Main.sessionMode.isLocked = false;
     fireTimers();
     flush();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("applies a change at once away from a lock", () => {
+    dropMonitor1();
+
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(wm._monitorSettleId).toBeFalsy();
+  });
+
+  it("re-homes a window moved to another monitor at once away from a lock", () => {
+    c.nodeValue._monitor = 0;
+    wm.updateMetaWorkspaceMonitor("window-entered-monitor", 0, c.nodeValue);
+
+    expect(tree.findNode("mo0ws0").contains(c)).toBe(true);
+  });
 });
 
-/**
- * Review of the fix: the settled reload re-tracks every window through
- * updateMetaWorkspaceMonitor before it records the new set, so a re-home guard keyed on
- * "the live set differs from the tree's" blocked the reload's own re-homes and left every
- * window on the pointer monitor's active workspace. Only a window-entered-monitor waits.
- * The idle workspace reconcile also re-homed by live monitor during the flux (Mutter flips
- * a window's workspace when it crosses to or from the primary under
- * workspaces-only-on-primary); it now waits for the set to settle too.
- */
-describe("close-spec-gaps-followups:F78: the settled reload still re-homes every window", () => {
-  let ctx, display, wm, timers, pending, nextId, w;
-  const realIdleAdd = GLib.idle_add;
-  const realTimeoutAdd = GLib.timeout_add;
-  const realSourceRemove = GLib.Source.remove;
-
-  function flush() {
-    while (pending.length) pending.shift()();
-  }
-
-  function fireTimers() {
-    timers = timers.filter((t) => t.cb());
-  }
+describe("close-spec-gaps:followups F78: the settled reload still re-homes every window", () => {
+  let ctx, display, wm, w;
 
   function setup(monitorCount) {
-    pending = [];
-    timers = [];
-    nextId = 1;
-    GLib.idle_add = (priority, cb) => {
-      pending.push(cb);
-      return pending.length;
-    };
-    GLib.timeout_add = (priority, interval, cb) => {
-      timers.push({ id: nextId, interval, cb });
-      return nextId++;
-    };
-    GLib.Source.remove = (id) => {
-      timers = timers.filter((t) => t.id !== id);
-      return true;
-    };
+    installClock();
     ctx = createWindowManagerFixture({
       globals: { display: { monitorCount }, workspaceManager: { workspaceCount: 2 } },
     });
@@ -238,23 +261,24 @@ describe("close-spec-gaps-followups:F78: the settled reload still re-homes every
   }
 
   afterEach(() => {
-    GLib.idle_add = realIdleAdd;
-    GLib.timeout_add = realTimeoutAdd;
-    GLib.Source.remove = realSourceRemove;
+    restoreClock();
     ctx.cleanup();
   });
 
-  it("homes each window on its workspace after a real unplug", () => {
+  it("homes each window on its workspace after an unplug under the lock", () => {
     setup(2);
     w = [mk(1, 0, 0), mk(2, 1, 0), mk(3, 0, 1), mk(4, 1, 1)];
     prime();
     expect(w.map(homeOf)).toEqual(["mo0ws0", "mo1ws0", "mo0ws1", "mo1ws1"]);
 
+    Main.sessionMode.isLocked = true;
     display.get_n_monitors.mockReturnValue(1);
     w[1]._monitor = 0;
     w[3]._monitor = 0;
     wm._onMonitorsChanged();
     flush();
+    Main.sessionMode.isLocked = false;
+    wm.noteUnlock();
     fireTimers();
     flush();
 
@@ -262,15 +286,18 @@ describe("close-spec-gaps-followups:F78: the settled reload still re-homes every
     expect(wm._monitorSettleId).toBeFalsy();
   });
 
-  it("homes a window on the plugged monitor after a real plug", () => {
+  it("homes a window on the plugged monitor after a plug under the lock", () => {
     setup(1);
     w = [mk(1, 0, 0), mk(2, 0, 1)];
     prime();
 
+    Main.sessionMode.isLocked = true;
     display.get_n_monitors.mockReturnValue(2);
     w[1]._monitor = 1;
     wm._onMonitorsChanged();
     flush();
+    Main.sessionMode.isLocked = false;
+    wm.noteUnlock();
     fireTimers();
     flush();
 
@@ -282,18 +309,39 @@ describe("close-spec-gaps-followups:F78: the settled reload still re-homes every
     w = [mk(1, 0, 0), mk(2, 1, 0)];
     prime();
 
-    // Mutter moves monitor 1's window to the primary, then flips its workspace.
+    // Under the lock Mutter moves monitor 1's window to the primary, then flips its workspace.
+    Main.sessionMode.isLocked = true;
     display.get_n_monitors.mockReturnValue(1);
     w[1]._monitor = 0;
     wm._reconcileWindowHomes();
     expect(homeOf(w[1])).toBe("mo1ws0");
 
-    // The set comes back and Mutter returns the window by its preferred monitor.
+    // The set comes back; Mutter leaves the window on the primary, the tree keeps its place.
     display.get_n_monitors.mockReturnValue(2);
-    w[1]._monitor = 1;
     wm._onMonitorsChanged();
     flush();
     expect(homeOf(w[1])).toBe("mo1ws0");
     expect(wm._monitorSettleId).toBeFalsy();
+  });
+});
+
+describe("close-spec-gaps:followups F78: the extension tells the window manager about an unlock", () => {
+  let ext;
+
+  beforeEach(() => {
+    ext = new ForgeExtension();
+    ext.keybindings = { enable: vi.fn(), disable: vi.fn() };
+    ext.extWm = { noteUnlock: vi.fn() };
+  });
+
+  it("notes a lock followed by the user session, once", () => {
+    ext._onSessionModeChanged({ currentMode: "user" });
+    expect(ext.extWm.noteUnlock).not.toHaveBeenCalled();
+
+    ext._onSessionModeChanged({ currentMode: "unlock-dialog", parentMode: "user" });
+    ext._onSessionModeChanged({ currentMode: "user" });
+    ext._onSessionModeChanged({ currentMode: "user" });
+
+    expect(ext.extWm.noteUnlock).toHaveBeenCalledTimes(1);
   });
 });

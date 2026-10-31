@@ -25,8 +25,7 @@ import {
  * one string key when it completes; `_onMonitorsChanged` reloads only when the live
  * key differs and otherwise just renders. A zero-monitor report is still ignored and a
  * `null` geometry (forge-fhen10 mid-transition) compares as changed, so both keep
- * today's behaviour. Since close-spec-gaps-followups:F78 a changed set reloads once it has
- * settled: these cases fire the settle timer by hand (`_onMonitorsSettled`).
+ * today's behaviour.
  */
 describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tree", () => {
   let ctx, tree, display, reloadSpy, renderSpy;
@@ -98,7 +97,6 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_n_monitors.mockReturnValue(1);
 
     ctx.windowManager._onMonitorsChanged();
-    ctx.windowManager._onMonitorsSettled();
     flush();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
@@ -117,7 +115,6 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     );
 
     ctx.windowManager._onMonitorsChanged();
-    ctx.windowManager._onMonitorsSettled();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });
@@ -126,7 +123,6 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_primary_monitor.mockReturnValue(1);
 
     ctx.windowManager._onMonitorsChanged();
-    ctx.windowManager._onMonitorsSettled();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });
@@ -149,7 +145,6 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_monitor_geometry.mockImplementation((i) => (i === 1 ? null : original(i)));
 
     ctx.windowManager._onMonitorsChanged();
-    ctx.windowManager._onMonitorsSettled();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });
