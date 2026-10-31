@@ -10,7 +10,7 @@ import time
 
 import pytest
 from framework.constants import Timing
-from framework.wait import WaitTimeoutError, wait_for
+from framework.wait import WaitTimeoutError, wait_for, wait_for_stable
 
 # Second virtual monitor starts at x=1920 (monitors are 1920 wide, side by side).
 MONITOR_1_X = 1920
@@ -341,6 +341,8 @@ class TestMonitorHotPlug:
             predicate=lambda cons: ("VSPLIT", 2) in cons,
             message="setup: no VSPLIT column of two on monitor 1",
         )
+        # No resize may still be in flight when the monitor drops.
+        wait_for_stable(shell_proxy.get_windows)
 
         try:
             shell_proxy.set_session_lock_flag(True)
@@ -351,8 +353,12 @@ class TestMonitorHotPlug:
                 predicate=lambda n: n == 2,
                 message="Mutter did not bring the second monitor back",
             )
-            # Absence of a reload can only be read once the settle window (3 s) has passed.
-            time.sleep(4)
+            # The settle waits for the unlock: read the tree only once it has run.
+            shell_proxy.set_session_lock_flag(False)
+            wait_for(
+                shell_proxy.is_monitor_settle_idle,
+                message="the monitor settle did not finish after the unlock",
+            )
             cons = _cons(shell_proxy.get_forge_tree())
             assert ("VSPLIT", 2) in cons, f"the column was rebuilt flat: {cons}"
             wait_for(

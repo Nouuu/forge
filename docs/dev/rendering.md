@@ -139,8 +139,10 @@ waits `MONITOR_SETTLE_MS` (3 s) with the session unlocked, and `_onMonitorsSettl
 renders if the set came back to the tree's (`_monitorKey`) or reloads once. Meanwhile
 (`_monitorsInFlux`) a `window-entered-monitor` and the idle workspace reconcile leave the
 windows Mutter moved where they are in the tree; the reload itself still re-homes every
-window, and a set that comes back only renders, which puts each window back where the
-tree has it. A DisplayPort MST dock waking from DPMS drops and restores its monitors
+window. A set that comes back keeps the settle armed (Mutter flips workspaces before the
+shell signals) and then only renders, which puts each tiled window back where the tree
+has it; a float, a lone maximized window or a fullscreen window Mutter left elsewhere
+keeps its old node until a later reconcile. A DisplayPort MST dock waking from DPMS drops and restores its monitors
 several times in a few seconds; reloading on each state rebuilt the layout flat. Away
 from a lock a change reloads at once, so a window moved to a monitor just plugged in
 stays there.
