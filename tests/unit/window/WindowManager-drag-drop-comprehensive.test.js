@@ -1293,7 +1293,9 @@ describe("WindowManager - moveWindowToPointer Comprehensive", () => {
   // ============================================================================
 
   describe("Reset Sibling Percent", () => {
-    it("should call resetSiblingPercent on both old and new parent", () => {
+    // close-spec-gaps-followups:F76 replaced the blanket reset of both parents: a drop keeps
+    // the sizes, and only a container that takes a new orientation starts equal.
+    it("restarts equal a container the drop turns to a new orientation", () => {
       const monitor = getMonitor();
       monitor.layout = LAYOUT_TYPES.HSPLIT;
 
@@ -1324,16 +1326,19 @@ describe("WindowManager - moveWindowToPointer Comprehensive", () => {
       const dragged = ctx.tree.createNode(container2.nodeValue, NODE_TYPES.WINDOW, metaWindow2);
       dragged.mode = WINDOW_MODES.GRAB_TILE;
 
-      const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
+      target.percent = 0.7;
 
       setPointer(100, 540);
       wm().nodeWinAtPointer = target;
 
       wm().moveWindowToPointer(dragged, false);
 
-      // Should be called for both the new container and the old parent
-      expect(resetSpy).toHaveBeenCalled();
-      expect(resetSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      // The VSPLIT holding the target becomes an HSPLIT [dragged, target]; the emptied
+      // container is gone.
+      expect(container1.layout).toBe(LAYOUT_TYPES.HSPLIT);
+      expect(container1.childNodes).toEqual([dragged, target]);
+      expect(container1.childNodes.map((n) => n.percent || 0)).toEqual([0, 0]);
+      expect(container2.parentNode).toBeNull();
     });
   });
 
