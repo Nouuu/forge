@@ -117,5 +117,6 @@ A drop on the title bar of a stacked or tabbed container counts as a center drop
 that container.
 
 A drop keeps the sizes you set: a new group or column takes the share of the window or
-group it wraps, a window dropped beside others gets an equal share while the others keep
-their proportions, and the column the window left shares its space out in proportion.
+group it wraps, a window that arrives from elsewhere gets an equal share while the others
+keep their proportions, a window moved inside its own column keeps its size, and the
+column the window left shares its space out in proportion.

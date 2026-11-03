@@ -131,21 +131,22 @@ early once the `ws{n}` node exists — so nothing rebuilds it in place, and ther
 no `removeMonitor`. `_onMonitorsChanged` therefore reloads, which recreates the
 nodes at the new count and tears down the stale `St.Bin`s in one step. The signal
 is `Main.layoutManager::monitors-changed` — **MetaDisplay does not emit it**
-(forge-0rb6) — and the handler ignores a zero-monitor report so a KVM switch or
-lock does not wipe the tree. Near a lock (`_nearLock`: locked, or within
-`UNLOCK_GRACE_MS`, 30 s, of the unlock the extension reports through `noteUnlock`), a
-changed set does not reload at once (close-spec-gaps-followups:F78): `_armMonitorSettle`
-waits `MONITOR_SETTLE_MS` (15 s: the dock in the report dropped its link about every 11 s) with the session unlocked, and `_onMonitorsSettled` then
-renders if the set came back to the tree's (`_monitorKey`) or reloads once. Meanwhile
-(`_monitorsInFlux`) a `window-entered-monitor` and the idle workspace reconcile leave the
-windows Mutter moved where they are in the tree; the reload itself still re-homes every
-window. A set that comes back keeps the settle armed (Mutter flips workspaces before the
-shell signals) and then only renders, which puts each tiled window back where the tree
-has it; a float, a lone maximized window or a fullscreen window Mutter left elsewhere
-keeps its old node until a later reconcile. A DisplayPort MST dock waking from DPMS drops and restores its monitors
-several times in a few seconds; reloading on each state rebuilt the layout flat. Away
-from a lock a change reloads at once, so a window moved to a monitor just plugged in
-stays there.
+(forge-0rb6), and the handler ignores a zero-monitor report so a KVM switch or lock
+does not wipe the tree. Near a lock (`_nearLock`: locked, or within `UNLOCK_GRACE_MS`,
+30 s, of the unlock the extension reports through `noteUnlock`), a changed set does
+not reload at once (close-spec-gaps-followups:F78): `_armMonitorSettle` waits
+`MONITOR_SETTLE_MS` (15 s: the dock in the report dropped its link about every 11 s)
+with the session unlocked, and `_onMonitorsSettled` then renders if the set came back
+to the tree's (`_monitorKey`) or reloads once. Meanwhile (`_monitorsInFlux`) a
+`window-entered-monitor` and the idle workspace reconcile leave the windows Mutter
+moved where they are in the tree; the reload itself still re-homes every window. A set
+that comes back keeps the settle armed (Mutter flips workspaces before the shell
+signals) and then only renders, which puts each tiled window back where the tree has
+it; a float, a lone maximized window or a fullscreen window Mutter left elsewhere
+keeps its old node until a later reconcile. A DisplayPort MST dock waking from DPMS
+drops and restores its monitors several times in a few seconds; reloading on each
+state rebuilt the layout flat. Away from a lock a change reloads at once, so a window
+moved to a monitor just plugged in stays there.
 
 ## Floating subsystem
 

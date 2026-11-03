@@ -4,7 +4,6 @@ import { NODE_TYPES, LAYOUT_TYPES } from "../../lib/extension/tree.js";
 import {
   createMockWindow,
   createWindowManagerFixture,
-  getWorkspaceAndMonitor,
   createContainerNode,
   setPointer,
 } from "../mocks/helpers/index.js";
@@ -150,16 +149,74 @@ describe("close-spec-gaps-followups:F76: a drop keeps the sizes the user set", (
     expectPercents(column, [0.2, 0.5, 0.3]);
   });
 
-  it("keeps the sizes on a swap", () => {
+  it("keeps the slot sizes on a swap", () => {
     ctx.settings.set_string("dnd-center-layout", "swap");
     const column = con(mo0, LAYOUT_TYPES.HSPLIT);
     const a = win("A", column, 0, 0.5);
-    const b = win("B", column, 480, 0.25);
-    const d = win("D", column, 960, 0.25);
+    const b = win("B", column, 480, 0.3);
+    const d = win("D", column, 960, 0.2);
 
     dropAt(d, b, 0.5, 0.5);
 
     expect(column.childNodes).toEqual([a, d, b]);
-    expectPercents(column, [0.5, 0.25, 0.25]);
+    expectPercents(column, [0.5, 0.3, 0.2]);
+  });
+
+  /*
+   * Review of the fix: a container where only some sizes are set (a window re-homed from
+   * another workspace keeps an unset percent) drew the unset ones at 1/N while
+   * insertChildPercent left them at 0, so the newcomer got too small a share and the next
+   * resize moved boundaries nobody touched.
+   */
+  it("gives a newcomer its share where only some sizes are set", () => {
+    const a = win("A", mo0, 0, 0.6);
+    const b = win("B", mo0, 640, 0.4);
+    const w = win("W", mo0, 1280);
+    const d = win("D", mo1, 1920, 0, 1);
+
+    dropAt(d, b, 0.9, 0.5);
+
+    expect(mo0.childNodes).toEqual([a, b, d, w]);
+    expectPercents(mo0, [0.3, 0.2, 0.25, 0.25]);
+  });
+
+  it("keeps the proportions of the column holding the emptied container", () => {
+    const target = win("T", mo0, 0, 0);
+    const column = con(mo1, LAYOUT_TYPES.HSPLIT);
+    win("A", column, 1920, 0.5, 1);
+    win("B", column, 2400, 0.3, 1);
+    const solo = con(column, LAYOUT_TYPES.VSPLIT, 0.2);
+    const d = win("D", solo, 2880, 0, 1);
+
+    dropAt(d, target, 0.9, 0.5);
+
+    expectPercents(column, [0.625, 0.375]);
+  });
+
+  it("restarts equal a monitor that takes a new orientation", () => {
+    const d = win("D", mo0, 0, 0.7);
+    const t = win("T", mo0, 1344, 0.3);
+
+    dropAt(d, t, 0.5, 0.9);
+
+    expect(mo0.layout).toBe(LAYOUT_TYPES.VSPLIT);
+    expect(mo0.childNodes.map((n) => n.percent || 0)).toEqual([0, 0]);
+  });
+
+  it("restarts equal a container that auto-reorient turns", () => {
+    ctx.settings.set_boolean("auto-reorient-on-close", true);
+    const target = win("T", mo0, 0, 0);
+    // A portrait column (half of monitor 1), so a reorient turns it VSPLIT.
+    const column = con(mo1, LAYOUT_TYPES.HSPLIT);
+    win("A", column, 1920, 0.5, 1);
+    win("B", column, 2240, 0.3, 1);
+    const solo = con(column, LAYOUT_TYPES.VSPLIT, 0.2);
+    const d = win("D", solo, 2560, 0, 1);
+    win("E", mo1, 2880, 0, 1);
+
+    dropAt(d, target, 0.9, 0.5);
+
+    expect(column.layout).toBe(LAYOUT_TYPES.VSPLIT);
+    expect(column.childNodes.map((n) => n.percent || 0)).toEqual([0, 0]);
   });
 });

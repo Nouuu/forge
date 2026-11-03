@@ -39,7 +39,8 @@ import ForgeExtension from "../../extension.js";
  * `window-entered-monitor` re-homed the windows Mutter moved one by one.
  *
  * Fix: while the session is locked and for 30 seconds after the unlock, a changed set
- * reloads only once it has held for 3 seconds (unlocked), a set that comes back only
+ * reloads only once it has held for 15 seconds (unlocked; the dock dropped its link about
+ * every 11 seconds, so 3 seconds fired between drops), a set that comes back only
  * renders (the render puts every window back where the tree has it), and the re-homes of
  * windows Mutter moved wait. Away from a lock a change applies at once, as before, so a
  * window moved to a monitor just plugged in stays there.
@@ -217,6 +218,20 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     expectLayoutKept();
   });
 
+  it("keeps settling a dock that still drops after the grace", () => {
+    const unlockedAt = Date.now();
+    lock();
+    dropMonitor1();
+    unlock();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(unlockedAt + 31000);
+
+    restoreMonitor1();
+    dropMonitor1();
+
+    expect(reloadSpy).not.toHaveBeenCalled();
+    clock.mockRestore();
+  });
+
   it("applies a change at once once the grace after an unlock is over", () => {
     const unlockedAt = Date.now();
     wm.noteUnlock();
@@ -247,7 +262,7 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     fireTimers();
     flush();
     expect(reloadSpy).not.toHaveBeenCalled();
-    expect(wm._monitorSettleId).toBeTruthy();
+    expect(timers.find((t) => t.id === wm._monitorSettleId).interval).toBe(15000);
 
     Main.sessionMode.isLocked = false;
     fireTimers();
