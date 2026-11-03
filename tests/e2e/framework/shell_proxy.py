@@ -1280,8 +1280,8 @@ class ShellProxy:
     def is_monitor_settle_idle(self) -> bool:
         """True when no monitor settle is pending and no tree reload is queued.
 
-        close-spec-gaps-followups:F78: a changed monitor set reloads the tree about 3 s
-        later; a hot-plug test waits for it so the reload does not land in the next test.
+        close-spec-gaps-followups:F78: near a lock a changed monitor set reloads the tree up
+        to 15 s later; a hot-plug test waits for it so the reload does not land in the next test.
         """
         raw = self.eval(
             "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"

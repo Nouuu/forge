@@ -135,7 +135,7 @@ is `Main.layoutManager::monitors-changed` — **MetaDisplay does not emit it**
 lock does not wipe the tree. Near a lock (`_nearLock`: locked, or within
 `UNLOCK_GRACE_MS`, 30 s, of the unlock the extension reports through `noteUnlock`), a
 changed set does not reload at once (close-spec-gaps-followups:F78): `_armMonitorSettle`
-waits `MONITOR_SETTLE_MS` (3 s) with the session unlocked, and `_onMonitorsSettled` then
+waits `MONITOR_SETTLE_MS` (15 s: the dock in the report dropped its link about every 11 s) with the session unlocked, and `_onMonitorsSettled` then
 renders if the set came back to the tree's (`_monitorKey`) or reloads once. Meanwhile
 (`_monitorsInFlux`) a `window-entered-monitor` and the idle workspace reconcile leave the
 windows Mutter moved where they are in the tree; the reload itself still re-homes every

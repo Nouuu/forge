@@ -9,12 +9,14 @@ in the default suite.
 import time
 
 import pytest
-from framework.constants import Timing
+from framework.constants import Timeout, Timing
 from framework.wait import WaitTimeoutError, wait_for, wait_for_stable
 
 # Second virtual monitor starts at x=1920 (monitors are 1920 wide, side by side).
 MONITOR_1_X = 1920
 REPLUG_DELAY = 2
+# close-spec-gaps-followups:F78: near a lock a monitor change settles for 15 s.
+SETTLE_TIMEOUT = Timeout.DEFAULT + 15
 
 
 def _cons(node, out=None):
@@ -248,6 +250,7 @@ class TestMonitorHotPlug:
         yield
         wait_for(
             shell_proxy.is_monitor_settle_idle,
+            timeout=SETTLE_TIMEOUT,
             message="the monitor settle reload did not finish",
         )
 
@@ -357,6 +360,7 @@ class TestMonitorHotPlug:
             shell_proxy.set_session_lock_flag(False)
             wait_for(
                 shell_proxy.is_monitor_settle_idle,
+                timeout=SETTLE_TIMEOUT,
                 message="the monitor settle did not finish after the unlock",
             )
             cons = _cons(shell_proxy.get_forge_tree())

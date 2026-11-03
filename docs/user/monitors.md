@@ -40,7 +40,7 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
   wipe the tree.
 - The same monitor set (same primary, same geometries) only re-renders the layout.
 - A changed set reloads the tree at once, except around a lock. While the session is
-  locked and for 30 seconds after the unlock, it reloads only once it has held for 3
+  locked and for 30 seconds after the unlock, it reloads only once it has held for 15
   seconds, never while locked, and a set that comes back meanwhile only re-renders. A
   dock that drops and restores its monitors when the screens wake keeps the layout: the
   tiled windows Mutter moves in between keep their place in the tree.
