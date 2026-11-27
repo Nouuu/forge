@@ -427,6 +427,77 @@ class TestMonitorHotPlug:
             shell_proxy.set_session_lock_flag(False)
             shell_proxy.set_virtual_monitor_count(2)
 
+    def _column_on_monitor_1(self, shell_proxy):
+        """Setup for F116: three windows on monitor 1, two of them as a VSPLIT column."""
+        for moved in (1, 2, 3):
+            assert shell_proxy.activate_window_on_monitor(0) == "ok"
+            assert shell_proxy.move_focused_window_to_monitor(1) == "ok"
+            wait_for(
+                lambda: [w for w in shell_proxy.get_windows() if self._on_monitor(w, 1)],
+                predicate=lambda on1, n=moved: len(on1) == n,
+                message=f"setup: {moved} window(s) should sit on monitor 1",
+            )
+        res = shell_proxy.fuzz_drag("rightmost", "leftmost", "bottom")
+        assert isinstance(res, dict) and res.get("ok") and res.get("dropped"), res
+        wait_for(
+            lambda: _cons(shell_proxy.get_forge_tree()),
+            predicate=lambda cons: ("VSPLIT", 2) in cons,
+            message="setup: no VSPLIT column of two on monitor 1",
+        )
+        wait_for_stable(shell_proxy.get_windows)
+
+    def _assert_column_kept(self, shell_proxy, message):
+        wait_for(
+            shell_proxy.is_monitor_settle_idle,
+            timeout=SETTLE_TIMEOUT,
+            message="the monitor settle did not finish",
+        )
+        cons = _cons(shell_proxy.get_forge_tree())
+        assert ("VSPLIT", 2) in cons, f"{message}: {cons}"
+
+    def test_moved_monitor_keeps_the_layout(self, shell_proxy, three_windows):
+        """close-spec-gaps-followups:F116: a monitor that only moves keeps the layout.
+
+        Live, a laptop panel came back under the same 4K screen at another x offset after
+        a dock flap, and the tree reloaded, which rebuilds splits flat. Same count, same
+        primary, same size at each index is the same set: the tree stays and the render
+        re-places the windows."""
+        if shell_proxy.get_monitor_count() < 2:
+            pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
+        self._column_on_monitor_1(shell_proxy)
+        try:
+            shell_proxy.set_virtual_monitor_count(2, [(0, 0), (MONITOR_1_X, 120)])
+            self._assert_column_kept(shell_proxy, "a moved monitor rebuilt the column flat")
+        finally:
+            shell_proxy.set_virtual_monitor_count(2)
+
+    def test_renumbered_monitors_keep_the_layout(self, shell_proxy, three_windows):
+        """close-spec-gaps-followups:F116: the same monitors renumbered keep the layout.
+
+        Live, a dock restored the same two screens in the other index order, the primary
+        on index 1, and the tree reloaded. The same layout applied with the logical
+        monitors in the other order is meant to renumber them; the test checks Mutter did,
+        then that the column survived on its screen."""
+        if shell_proxy.get_monitor_count() < 2:
+            pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
+        self._column_on_monitor_1(shell_proxy)
+        primary_before = shell_proxy.get_primary_monitor()
+        try:
+            shell_proxy.set_virtual_monitor_count(2, order=[1, 0])
+            wait_for(
+                shell_proxy.get_primary_monitor,
+                predicate=lambda p: p != primary_before,
+                message="precondition: Mutter kept the monitor numbering for a reordered config",
+            )
+            self._assert_column_kept(shell_proxy, "renumbered monitors rebuilt the column flat")
+            wait_for(
+                shell_proxy.get_windows,
+                predicate=lambda ws: len(ws) == 3 and all(self._on_monitor(w, 1) for w in ws),
+                message="the windows left the screen at x 1920",
+            )
+        finally:
+            shell_proxy.set_virtual_monitor_count(2)
+
     def test_replug_adds_the_scaffold_so_a_moved_window_stays(self, shell_proxy, two_windows):
         if shell_proxy.get_monitor_count() < 2:
             pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")

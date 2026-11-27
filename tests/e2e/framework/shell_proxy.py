@@ -1207,9 +1207,13 @@ class ShellProxy:
         self._ensure_bridge()
         return self.eval("globalThis._forgeTestBridge.keyboardResizeFrames()")
 
-    def set_virtual_monitor_count(self, count: int, origins: list | None = None) -> None:
+    def set_virtual_monitor_count(
+        self, count: int, origins: list | None = None, order: list | None = None
+    ) -> None:
         """Enable exactly `count` of the session's virtual monitors, left to right, or at
-        `origins` ((x, y) per monitor, the first one primary) when given.
+        `origins` ((x, y) per monitor, the first one primary) when given. `order` lists the
+        monitors in the order the config hands them to Mutter (default 0, 1, ...), so the
+        same layout can be applied in another order (close-spec-gaps-followups:F116).
 
         Goes through org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig, which is what
         a display-settings change does — and Mutter then emits the same
@@ -1234,7 +1238,7 @@ class ShellProxy:
         logical = ", ".join(
             f"({origins[i][0]}, {origins[i][1]}, 1.0, 0, {'true' if i == 0 else 'false'}, "
             f"[('{names[i]}', '{self._VIRTUAL_MONITOR_MODE}', {{}})])"
-            for i in range(count)
+            for i in (order or range(count))
         )
         # Typed parse: without the signature GLib cannot infer the empty a{sv} dicts.
         args = GLib.Variant.parse(
@@ -1276,6 +1280,10 @@ class ShellProxy:
             "(function(){ Main.sessionMode.isLocked = %s; return 'ok'; })()"
             % ("true" if locked else "false")
         )
+
+    def get_primary_monitor(self) -> int:
+        """Return Mutter's primary monitor index (global.display.get_primary_monitor())."""
+        return int(self.eval("global.display.get_primary_monitor()"))
 
     def is_monitor_settle_idle(self) -> bool:
         """True when no monitor settle is pending and no tree reload is queued.
