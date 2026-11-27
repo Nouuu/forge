@@ -259,7 +259,7 @@ describe("Tree Cleanup and Container Management", () => {
   });
 
   describe("removeNode - Percent Reset", () => {
-    it("should reset sibling percents after removal in container", () => {
+    it("should keep sibling proportions after removal in container", () => {
       const { monitor } = getWorkspaceAndMonitor(ctx);
 
       const container = ctx.tree.createNode(monitor.nodeValue, NODE_TYPES.CON, new Bin());
@@ -276,9 +276,9 @@ describe("Tree Cleanup and Container Management", () => {
 
       ctx.tree.removeNode(node1);
 
-      // Remaining siblings should have percents reset
-      expect(node2.percent).toBe(0);
-      expect(node3.percent).toBe(0);
+      // close-spec-gaps-followups:F84: the remaining siblings keep their 3:2 ratio.
+      expect(node2.percent).toBeCloseTo(0.6, 6);
+      expect(node3.percent).toBeCloseTo(0.4, 6);
     });
 
     it("should not reset percents across workspace boundary", () => {
