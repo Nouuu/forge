@@ -18,6 +18,10 @@ import { Bin } from "../mocks/gnome/St.js";
  * child) and a stacked/tabbed old parent reduced to one child keeps its layout.
  *
  * Fix: run the epilogue (via _finishMove) before the edge-wrap early return.
+ *
+ * Since close-spec-gaps-followups:F76 the epilogue keeps sizes instead of resetting them:
+ * the old container redistributes its survivors (they sum to 1 again) and the target gives
+ * the moved node a fair share.
  */
 describe("Bug forge-qxqb: edge-wrap move runs the sibling-reset epilogue", () => {
   let ctx;
@@ -28,7 +32,7 @@ describe("Bug forge-qxqb: edge-wrap move runs the sibling-reset epilogue", () =>
 
   afterEach(() => ctx.cleanup());
 
-  it("resets the old container's percents when a resized child edge-wraps out", () => {
+  it("renormalizes the old container's percents when a resized child edge-wraps out", () => {
     const { monitor } = getWorkspaceAndMonitor(ctx);
     monitor.layout = LAYOUT_TYPES.HSPLIT;
     const con = ctx.tree.createNode(monitor.nodeValue, NODE_TYPES.CON, new Bin());
@@ -47,9 +51,10 @@ describe("Bug forge-qxqb: edge-wrap move runs the sibling-reset epilogue", () =>
 
     ctx.tree.move(w1, MotionDirection.LEFT);
 
-    // The old VSPLIT container's survivor is reset (would keep .3 without the fix),
-    // and the moved node no longer carries its old in-container percent.
-    expect(w2.percent).toBe(0);
+    // The old VSPLIT container's survivor sums to 1 again (would keep .3 without the
+    // fix), and the moved node no longer carries its old in-container percent: the
+    // monitor's children are unset, so it joins them unset (equal shares).
+    expect(w2.percent).toBeCloseTo(1, 6);
     expect(w1.percent).toBe(0);
   });
 
