@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { MotionDirection } from "../mocks/gnome/Meta.js";
 import { NODE_TYPES, LAYOUT_TYPES } from "../../lib/extension/tree.js";
 import { WINDOW_MODES } from "../../lib/extension/window.js";
 import {
@@ -93,5 +94,63 @@ describe("close-spec-gaps-followups:F85: a re-homed window gets a fair share", (
 
     expect(a.percent / b.percent).toBeCloseTo(0.7 / 0.3, 6);
     expect(c.percent / d.percent).toBeCloseTo(0.4 / 0.6, 6);
+  });
+});
+
+/**
+ * close-spec-gaps-followups:F85, cross-monitor keyboard Move: `Tree.move` calls
+ * `extWm.move()` before the reparent, and Mutter may emit `window-entered-monitor` inside
+ * that call, so the re-home gives the window its share first and `_finishMove` gives it
+ * again. `insertChildPercent` scales the others to what the newcomer leaves, so the second
+ * call must land on the same sizes: one share, not two.
+ */
+describe("close-spec-gaps-followups:F85: a cross-monitor keyboard Move gives one share", () => {
+  let ctx;
+
+  beforeEach(() => {
+    ctx = createWindowManagerFixture({ globals: { display: { monitorCount: 2 } } });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    ctx.cleanup();
+  });
+
+  it("gives the moved window a third and keeps the target's ratio", () => {
+    const wm = ctx.windowManager;
+    const mo0 = ctx.tree.findNode("mo0ws0");
+    const mo1 = ctx.tree.findNode("mo1ws0");
+    for (const m of [mo0, mo1]) m.layout = LAYOUT_TYPES.HSPLIT;
+    const add = (id, parent, monitor, percent) => {
+      const win = createMockWindow({ id, monitor, workspace: ctx.workspaces[0] });
+      const node = ctx.tree.createNode(parent.nodeValue, NODE_TYPES.WINDOW, win);
+      node.mode = WINDOW_MODES.TILE;
+      node.percent = percent;
+      return node;
+    };
+    const moved = add("M", mo0, 0, 0);
+    const left = add("L", mo1, 1, 0.6);
+    const right = add("R", mo1, 1, 0.4);
+
+    vi.spyOn(ctx.tree, "next").mockReturnValue(mo1);
+    vi.spyOn(wm, "rectForMonitor").mockReturnValue({ x: 1920, y: 0, width: 960, height: 1080 });
+    vi.spyOn(wm.focusManager, "movePointerWith").mockImplementation(() => {});
+    // Mutter's enter signal, once, inside the move (the re-home may move again).
+    vi.spyOn(wm, "move").mockImplementation((metaWindow) => {
+      if (metaWindow._monitor === 1) return;
+      metaWindow._monitor = 1;
+      wm.updateMetaWorkspaceMonitor("window-entered-monitor", 1, metaWindow);
+    });
+
+    const rehome = vi.spyOn(wm, "_rehomeWindowPreservingContainer");
+
+    ctx.tree.move(moved, MotionDirection.RIGHT);
+
+    // Both paths ran: the re-home inside the move, then _finishMove.
+    expect(rehome).toHaveBeenCalledTimes(1);
+    expect(moved.parentNode).toBe(mo1);
+    expect(moved.percent).toBeCloseTo(1 / 3, 6);
+    expect(left.percent / right.percent).toBeCloseTo(1.5, 6);
+    expect(mo1.childNodes.reduce((s, n) => s + n.percent, 0)).toBeCloseTo(1, 6);
   });
 });

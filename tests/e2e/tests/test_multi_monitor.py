@@ -157,6 +157,59 @@ class TestMultiMonitorTiling:
         finally:
             shell_proxy.monitor_drag_end()
 
+    def test_keyboard_move_to_other_monitor_keeps_target_sizes(self, shell_proxy, three_windows):
+        """close-spec-gaps-followups:F85: a keyboard Move to the other monitor gives one share.
+
+        Tree.move moves the window with extWm.move() before it reparents the node, and
+        Mutter emits window-entered-monitor for that move, so the re-home and the move's own
+        epilogue both give the window its share. The two windows already on monitor 1 were
+        resized unequal; after the move they keep their ratio and the newcomer takes about
+        a third of the monitor."""
+        from framework.workflow import invoke_resize
+
+        if shell_proxy.get_monitor_count() < 2:
+            pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
+
+        def on_monitor_1():
+            return sorted(
+                (w for w in shell_proxy.get_windows() if w["rect"]["x"] >= MONITOR_1_X),
+                key=lambda w: w["rect"]["x"],
+            )
+
+        for moved in (1, 2):
+            assert shell_proxy.activate_window_on_monitor(0) == "ok"
+            assert shell_proxy.move_focused_window_to_monitor(1) == "ok"
+            wait_for(
+                on_monitor_1,
+                predicate=lambda on1, n=moved: len(on1) == n,
+                message=f"setup: {moved} window(s) should sit on monitor 1",
+            )
+        invoke_resize(shell_proxy, "WindowResizeLeft", focus_window="rightmost")
+        before = wait_for_stable(on_monitor_1)
+        widths = {w["id"]: w["rect"]["width"] for w in before}
+        ratio_before = before[0]["rect"]["width"] / before[1]["rect"]["width"]
+        assert abs(ratio_before - 1.0) > 0.15, f"setup: resize did not stick: {before}"
+
+        shell_proxy.invoke_forge_action(
+            {"name": "Move", "direction": "Right"}, focus_window="leftmost", also_activate=True
+        )
+        wait_for(
+            on_monitor_1,
+            predicate=lambda on1: len(on1) == 3,
+            message="the moved window did not reach monitor 1",
+        )
+        after = wait_for_stable(on_monitor_1)
+        kept = [w for w in after if w["id"] in widths]
+        newcomer = [w for w in after if w["id"] not in widths]
+        assert len(kept) == 2 and len(newcomer) == 1, after
+        ratio_after = kept[0]["rect"]["width"] / kept[1]["rect"]["width"]
+        assert abs(ratio_after - ratio_before) < 0.15, (
+            f"the target lost its sizes: before {before}, after {after}"
+        )
+        assert abs(newcomer[0]["rect"]["width"] - MONITOR_1_X / 3) < MONITOR_1_X * 0.08, (
+            f"the moved window should take about a third: {newcomer[0]}"
+        )
+
     def test_tab_dragged_to_other_monitor_untabs_its_group(
         self, shell_proxy, restore_settings, three_windows
     ):
