@@ -157,6 +157,36 @@ get_gnome_version() {
     echo "$result" | sed -n "s/.*'\([0-9.]*\)'.*/\1/p"
 }
 
+# close-spec-gaps-followups:F101: a lane fails when its image runs another GNOME major.
+# Usage: check_gnome_major (reads FORGE_FEDORA_VERSION and TEST_DIR)
+check_gnome_major() {
+    local fedora="${FORGE_FEDORA_VERSION:-}" expected actual
+    expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["fedora_to_gnome"].get(sys.argv[2], ""))' \
+        "${TEST_DIR}/gnome-versions.json" "$fedora") || return 1
+    if [ -z "$expected" ]; then
+        echo "GNOME version check skipped (no expected version for Fedora '${fedora}')"
+        return 0
+    fi
+    actual=$(get_gnome_version)
+    if [ "${actual%%.*}" != "$expected" ]; then
+        echo "ERROR: Fedora ${fedora} should run GNOME ${expected}, got '${actual}'"
+        return 1
+    fi
+    echo "GNOME version check: Fedora ${fedora} runs GNOME ${actual} (expected ${expected})"
+}
+
+# close-spec-gaps-followups:F101: a crash the last test survives still fails the lane.
+# Probe via gdbus (org.gnome.Shell.Eval), the same liveness check wait_for_shell uses.
+# Usage: check_shell_alive
+check_shell_alive() {
+    if gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
+            --method org.gnome.Shell.Eval "1+1" 2>/dev/null | grep -q "true"; then
+        return 0
+    fi
+    echo "ERROR: gnome-shell crashed during tests!"
+    return 1
+}
+
 # Print system info for debugging
 # Usage: print_system_info
 print_system_info() {

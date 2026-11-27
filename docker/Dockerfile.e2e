@@ -113,6 +113,9 @@ ENV EXTENSION_PATH=/home/gnomeshell/.local/share/gnome-shell/extensions/${UUID}
 # .git, so this MUST be captured at build time, not via git at test time.
 ARG GIT_SHA=unknown
 ENV FORGE_BUILD_SHA=${GIT_SHA}
+# close-spec-gaps-followups:F101: run-tests.sh checks the running GNOME against this.
+ARG FEDORA_VERSION
+ENV FORGE_FEDORA_VERSION=${FEDORA_VERSION}
 
 # Copy pre-built extension (build on host first with: make build)
 COPY --chown=gnomeshell:gnomeshell temp/ ${EXTENSION_PATH}/

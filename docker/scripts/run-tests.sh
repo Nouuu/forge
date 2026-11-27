@@ -88,6 +88,9 @@ if ! wait_for_shell 60; then
     echo "ERROR: GNOME Shell not ready"
     exit 1
 fi
+if ! check_gnome_major; then
+    exit 1
+fi
 
 # Wait for Forge extension to initialize
 echo "Waiting for Forge extension..."
@@ -210,10 +213,9 @@ grep '\[Forge\]' /tmp/gnome-shell.log > "${RESULTS_DIR}/forge-trace.log" 2>/dev/
 # the same liveness check lib.sh:wait_for_shell uses. The image ships no procps-ng,
 # so ps/pgrep/pidof are all absent — the old `pgrep` check errored and fired a false
 # "crashed" warning on every lane (including green ones). gdbus is always present.
-if ! gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
-        --method org.gnome.Shell.Eval "1+1" 2>/dev/null | grep -q "true"; then
+if ! check_shell_alive; then
+    TEST_EXIT=1
     echo "=========================================="
-    echo "WARNING: gnome-shell crashed during tests!"
     echo "(Full log saved to e2e-results/gnome-shell.log)"
     echo "--- gnome-shell log (last 200 lines) ---"
     tail -200 /tmp/gnome-shell.log 2>/dev/null || echo "(no log file found)"
