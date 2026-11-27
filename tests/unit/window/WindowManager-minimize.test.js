@@ -12,11 +12,10 @@ import { Bin } from "../../mocks/gnome/St.js";
  * forge-4yl: the minimize and unminimize signal handlers shared near-identical
  * logic (find the focused node, reset its parent's sibling percents, re-render).
  * They were consolidated into _onMinimizeChange(reason, opts). These tests pin
- * the exact behavior so the refactor stays behavior-preserving:
- *  - both reset the focused node's parent percents and render with their reason
- *  - minimize additionally hides borders and, when the parent has no tiled
- *    children left, resets the grandparent's percents
- *  - unminimize does neither of those extras
+ * the behavior:
+ *  - both render with their reason
+ *  - minimize hides borders and writes no percent (close-spec-gaps-followups:F76)
+ *  - unminimize gives the window a fair share of its parent and does not hide borders
  */
 describe("WindowManager - minimize/unminimize (_onMinimizeChange)", () => {
   let ctx;
@@ -48,50 +47,40 @@ describe("WindowManager - minimize/unminimize (_onMinimizeChange)", () => {
     global.display.get_focus_window.mockReturnValue(metaWindow);
   }
 
-  it("minimize resets the parent percents, hides borders, and renders with 'minimize'", () => {
+  it("minimize keeps the parent percents, hides borders, and renders with 'minimize'", () => {
     const { parent, windows } = buildParentWithWindows(2);
     // Minimize the focused window; a tiled sibling remains under the parent.
     windows[0].nodeValue.minimized = true;
     focusOn(windows[0].nodeValue);
 
-    const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
+    windows[1].percent = 0.7;
+    windows[0].percent = 0.3;
     const hideSpy = vi.spyOn(wm().decorationManager, "hideWindowBorders");
     const renderSpy = vi.spyOn(wm(), "_renderWithFreezeState").mockImplementation(() => {});
 
-    wm()._onMinimizeChange("minimize", { hideBorders: true, resetGrandparentIfEmpty: true });
+    wm()._onMinimizeChange("minimize", { hideBorders: true });
 
     expect(hideSpy).toHaveBeenCalled();
-    expect(resetSpy).toHaveBeenCalledWith(parent);
+    expect(parent.childNodes.map((n) => n.percent)).toEqual([0.3, 0.7]);
     expect(renderSpy).toHaveBeenCalledWith("minimize");
   });
 
-  it("minimize resets the grandparent when the parent has no tiled children left", () => {
-    const { grandparent, parent, windows } = buildParentWithWindows(1);
-    // The only window is now minimized -> getTiledChildren(parent) is empty.
-    windows[0].nodeValue.minimized = true;
+  it("unminimize gives the window a fair share and renders without hiding borders", () => {
+    const { parent, windows } = buildParentWithWindows(3);
+    windows[0].percent = 0.2;
+    windows[1].percent = 0.6;
+    windows[2].percent = 0.2;
     focusOn(windows[0].nodeValue);
 
-    const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
-
-    wm()._onMinimizeChange("minimize", { hideBorders: true, resetGrandparentIfEmpty: true });
-
-    expect(resetSpy).toHaveBeenCalledWith(grandparent);
-    expect(resetSpy).toHaveBeenCalledWith(parent);
-  });
-
-  it("unminimize resets the parent percents and renders without hiding borders", () => {
-    const { parent, windows } = buildParentWithWindows(2);
-    focusOn(windows[0].nodeValue);
-
-    const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
     const hideSpy = vi.spyOn(wm().decorationManager, "hideWindowBorders");
     const renderSpy = vi.spyOn(wm(), "_renderWithFreezeState").mockImplementation(() => {});
 
     wm()._onMinimizeChange("unminimize");
 
     expect(hideSpy).not.toHaveBeenCalled();
-    expect(resetSpy).toHaveBeenCalledWith(parent);
-    expect(resetSpy).not.toHaveBeenCalledWith(parent.parentNode);
+    expect(windows[0].percent).toBeCloseTo(1 / 3, 6);
+    expect(windows[1].percent / windows[2].percent).toBeCloseTo(3, 6);
+    expect(parent.childNodes.reduce((s, n) => s + n.percent, 0)).toBeCloseTo(1, 6);
     expect(renderSpy).toHaveBeenCalledWith("unminimize");
   });
 
@@ -100,7 +89,7 @@ describe("WindowManager - minimize/unminimize (_onMinimizeChange)", () => {
     const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
     const renderSpy = vi.spyOn(wm(), "_renderWithFreezeState").mockImplementation(() => {});
 
-    wm()._onMinimizeChange("minimize", { hideBorders: true, resetGrandparentIfEmpty: true });
+    wm()._onMinimizeChange("minimize", { hideBorders: true });
 
     expect(resetSpy).not.toHaveBeenCalled();
     expect(renderSpy).toHaveBeenCalledWith("minimize");

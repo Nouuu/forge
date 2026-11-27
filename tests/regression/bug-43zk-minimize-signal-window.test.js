@@ -18,8 +18,12 @@ import { Bin } from "../mocks/gnome/St.js";
  *
  * Fix: pass the signal actor's meta_window into _onMinimizeChange and resolve the
  * node from it (falling back to focus when absent).
+ *
+ * Since close-spec-gaps-followups:F76 a minimize writes no percent and an unminimize
+ * gives the window a fair share of its own container; the signal window still decides
+ * which container that is.
  */
-describe("Bug forge-43zk: minimize resets the signal window's container", () => {
+describe("Bug forge-43zk: unminimize acts on the signal window's container", () => {
   let ctx;
   const wm = () => ctx.windowManager;
 
@@ -42,22 +46,20 @@ describe("Bug forge-43zk: minimize resets the signal window's container", () => 
     return { con, a, b };
   }
 
-  it("resets the minimized window's parent, not the focused container", () => {
+  it("gives the restored window its share in its own container, not the focused one", () => {
     const conA = buildCon();
     const conB = buildCon();
-    // Focus stays on conA; a background window in conB is minimized.
+    conA.a.percent = 0.7;
+    conA.b.percent = 0.3;
+    conB.a.percent = 0.2;
+    conB.b.percent = 0.8;
+    // Focus stays on conA; a background window in conB is restored.
     global.display.get_focus_window.mockReturnValue(conA.a.nodeValue);
-    conB.a.nodeValue.minimized = true;
 
-    const resetSpy = vi.spyOn(ctx.tree, "resetSiblingPercent");
+    wm()._onMinimizeChange("unminimize", { metaWindow: conB.a.nodeValue });
 
-    wm()._onMinimizeChange("minimize", {
-      hideBorders: true,
-      resetGrandparentIfEmpty: true,
-      metaWindow: conB.a.nodeValue,
-    });
-
-    expect(resetSpy).toHaveBeenCalledWith(conB.con);
-    expect(resetSpy).not.toHaveBeenCalledWith(conA.con);
+    expect(conB.a.percent).toBeCloseTo(0.5, 6);
+    expect(conA.a.percent).toBe(0.7);
+    expect(conA.b.percent).toBe(0.3);
   });
 });
