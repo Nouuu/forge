@@ -120,3 +120,9 @@ A drop keeps the sizes you set: a new group or column takes the share of the win
 group it wraps, a window that arrives from elsewhere gets an equal share while the others
 keep their proportions, a window moved inside its own column keeps its size, and the
 column the window left shares its space out in proportion.
+
+The same rule holds everywhere else a window joins or leaves a column: a keyboard move,
+a window sent to another workspace or monitor, a window you close, float or minimize, and
+one you tile again or restore. A window that leaves lets the others keep their
+proportions; a window that arrives gets an equal share. A column that changes direction
+(the layout toggle, or a reorient when a window closes) starts with equal sizes.
