@@ -148,6 +148,23 @@ drops and restores its monitors several times in a few seconds; reloading on eac
 state rebuilt the layout flat. Away from a lock a change reloads at once, so a window
 moved to a monitor just plugged in stays there.
 
+The same screens can come back in another form (close-spec-gaps-followups:F116), and
+`_syncSameScreens`, first in `_onMonitorsChanged`, then keeps the tree. "Moved" means the
+same count, primary index and size at each index: it stores the live key and the render
+re-places the windows from the live work areas. "Renumbered" means the same distinct
+rects with the primary's rect unchanged: it renames each `mo{m}ws{n}` through the map,
+renumbers `monitor-skip-tile` (`_renumberSkipList` with that key) and stores the live key.
+Both need every tracked tiled window to report the mapped index already, because Mutter
+keeps windows on their physical output (`meta_window_find_monitor_from_id`, by winsys
+id): a map the windows disagree with means the user swapped two equal screens, and the
+reload runs. The check can only run here: Mutter updates the windows one by one inside
+`monitors-changed-internal` and emits each `window-entered-monitor` there, before the
+public `monitors-changed` the shell re-emits synchronously, so a window not reached yet
+still reports its old index. Until then `updateMetaWorkspaceMonitor` holds a
+`window-entered-monitor` re-home, and `_reconcileWindowHomes` waits, while the live key
+differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tree from
+<reason>` and the immediate reload logs both keys, so a reload is visible in the journal.
+
 ## Floating subsystem
 
 Float is the node's `mode` (`FLOAT`), set by `processFloats` each render — a float

@@ -39,6 +39,12 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
 - A report of no monitors is ignored, so a KVM switch, a lock or DPMS off does not
   wipe the tree.
 - The same monitor set (same primary, same geometries) only re-renders the layout.
+- The same screens coming back in another form keep the tree too: renumbered (a dock
+  that restores its monitors in another order, so another screen has the first number),
+  or moved (same screens, same sizes, a new position, as when a laptop panel comes back
+  at another offset). The `monitor-skip-tile` setting follows a renumber. When two
+  screens of the same size swap places, the layout follows the screens Mutter keeps the
+  windows on, and the tree reloads.
 - A changed set reloads the tree at once, except around a lock. While the session is
   locked and for 30 seconds after the unlock, it reloads only once it has held for 15
   seconds, never while locked, and a set that comes back meanwhile only re-renders. A

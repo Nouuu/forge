@@ -57,6 +57,16 @@ function assertWorkspaces(win) {
     throw new Error("meta_window_get_workspaces: code should not be reached");
 }
 
+// close-spec-gaps-followups:F116: a work area follows the mocked monitor geometry.
+function workAreaFor(monitorIndex) {
+  const geom =
+    monitorIndex >= 0 && monitorIndex < monitorCount()
+      ? global.display?.get_monitor_geometry?.(monitorIndex)
+      : null;
+  if (!geom) return new Rectangle({ x: monitorIndex * 1920, y: 0, width: 1920, height: 1080 });
+  return new Rectangle({ x: geom.x, y: geom.y, width: geom.width, height: geom.height });
+}
+
 function assertMonitorIndex(index) {
   if (index < 0)
     throw new Error("meta_window_get_work_area_for_monitor: assertion 'which_monitor >= 0' failed");
@@ -149,7 +159,7 @@ export class Window extends withSignals() {
     // Default implementation, tests can override this
     assertMonitorIndex(monitorIndex);
     assertWorkspaces(this);
-    return new Rectangle({ x: monitorIndex * 1920, y: 0, width: 1920, height: 1080 });
+    return workAreaFor(monitorIndex);
   }
 
   get_work_area_all_monitors() {
@@ -438,8 +448,7 @@ export class Workspace extends withSignals() {
   }
 
   get_work_area_for_monitor(monitorIndex) {
-    // Return default work area for monitor
-    return new Rectangle({ x: monitorIndex * 1920, y: 0, width: 1920, height: 1080 });
+    return workAreaFor(monitorIndex);
   }
 
   activate_with_focus(window, timestamp) {
