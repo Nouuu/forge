@@ -1298,6 +1298,39 @@ class ShellProxy:
         )
         return json.loads(raw) if isinstance(raw, str) else bool(raw)
 
+    def start_monitor_trace(self) -> None:
+        """Record each `_syncSameScreens` and `reloadTree` call of the window manager: the
+        tree's monitor key, the live key, each tiled window as `title:tree node:get_monitor()`,
+        and the sync result or reload reason (close-spec-gaps-followups:F116). Instance
+        properties shadow the class methods; stop_monitor_trace deletes them."""
+        self.eval(
+            "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"
+            ".stateObj?.extWm; if (!w) return 'no wm'; "
+            "const trace = globalThis._forgeMonitorTrace = []; "
+            "const windows = () => w._tree.getNodeByType('WINDOW').filter(n => n.isTile())"
+            ".map(n => { const m = w._tree.findAncestorMonitor(n); "
+            "return `${n.nodeValue.get_title()}:${m ? m.nodeValue : '-'}:"
+            "${n.nodeValue.get_monitor()}`; }); "
+            "const state = () => ({ tree: w._monitorKey, live: w._monitorSetKey(), "
+            "windows: windows() }); "
+            "const sync = w._syncSameScreens; const reload = w.reloadTree; "
+            "w._syncSameScreens = function () { const before = state(); "
+            "const kept = sync.call(this); trace.push({ call: 'sync', kept, ...before }); "
+            "return kept; }; "
+            "w.reloadTree = function (from) { trace.push({ call: 'reload', from, ...state() }); "
+            "return reload.call(this, from); }; "
+            "return 'ok'; })()"
+        )
+
+    def stop_monitor_trace(self) -> list:
+        """Remove the recording start_monitor_trace installed and return what it saw."""
+        raw = self.eval(
+            "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"
+            ".stateObj?.extWm; if (w) { delete w._syncSameScreens; delete w.reloadTree; } "
+            "return JSON.stringify(globalThis._forgeMonitorTrace ?? []); })()"
+        )
+        return json.loads(raw) if isinstance(raw, str) else []
+
     def get_window_group_child_count(self) -> int:
         """Number of actors parented in global.window_group — the leak gauge for
         scaffold bins (forge-h6jc): Forge parents one St.Bin per workspace and per
