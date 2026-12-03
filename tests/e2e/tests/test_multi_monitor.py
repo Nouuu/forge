@@ -452,9 +452,11 @@ class TestMonitorHotPlug:
             timeout=SETTLE_TIMEOUT,
             message="the monitor settle did not finish",
         )
-        cons = _cons(shell_proxy.get_forge_tree())
+        tree = shell_proxy.get_forge_tree()
+        cons = _cons(tree)
         trace = shell_proxy.stop_monitor_trace()
-        assert ("VSPLIT", 2) in cons, f"{message}: {cons}; trace: {trace}"
+        read = tree.get("error") if isinstance(tree, dict) else type(tree).__name__
+        assert ("VSPLIT", 2) in cons, f"{message}: {cons}; tree read: {read}; trace: {trace}"
 
     def test_moved_monitor_keeps_the_layout(self, shell_proxy, three_windows):
         """close-spec-gaps-followups:F116: a monitor that only moves keeps the layout.
@@ -467,7 +469,7 @@ class TestMonitorHotPlug:
             pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
         self._column_on_monitor_1(shell_proxy)
         try:
-            shell_proxy.start_monitor_trace()
+            assert shell_proxy.start_monitor_trace() == "ok"
             shell_proxy.set_virtual_monitor_count(2, [(0, 0), (MONITOR_1_X, 120)])
             self._assert_column_kept(shell_proxy, "a moved monitor rebuilt the column flat")
         finally:
@@ -486,7 +488,7 @@ class TestMonitorHotPlug:
         self._column_on_monitor_1(shell_proxy)
         primary_before = shell_proxy.get_primary_monitor()
         try:
-            shell_proxy.start_monitor_trace()
+            assert shell_proxy.start_monitor_trace() == "ok"
             shell_proxy.set_virtual_monitor_count(2, order=[1, 0])
             wait_for(
                 shell_proxy.get_primary_monitor,

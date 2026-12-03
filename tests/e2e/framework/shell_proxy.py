@@ -1298,38 +1298,64 @@ class ShellProxy:
         )
         return json.loads(raw) if isinstance(raw, str) else bool(raw)
 
-    def start_monitor_trace(self) -> None:
-        """Record each `_syncSameScreens` and `reloadTree` call of the window manager: the
-        tree's monitor key, the live key, each tiled window as `title:tree node:get_monitor()`,
-        and the sync result or reload reason (close-spec-gaps-followups:F116). Instance
-        properties shadow the class methods; stop_monitor_trace deletes them."""
-        self.eval(
+    _TRACED = (
+        "_syncSameScreens",
+        "reloadTree",
+        "updateMetaWorkspaceMonitor",
+        "_reconcileWindowHomes",
+    )
+
+    def start_monitor_trace(self) -> str:
+        """Record what the window manager does across a monitor change
+        (close-spec-gaps-followups:F116): each call of `_syncSameScreens`, `reloadTree`,
+        `updateMetaWorkspaceMonitor` and `_reconcileWindowHomes` with the monitor count, the
+        tree's monitor key, the live key and each tiled window as
+        `title:tree node:get_monitor()`; each `monitors-changed` the layout manager emits; and
+        Forge's extension state changes. Instance properties shadow the class methods;
+        stop_monitor_trace deletes them. Returns 'ok' once installed."""
+        names = json.dumps(list(self._TRACED))
+        return self.eval(
             "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"
             ".stateObj?.extWm; if (!w) return 'no wm'; "
             "const trace = globalThis._forgeMonitorTrace = []; "
-            "const windows = () => w._tree.getNodeByType('WINDOW').filter(n => n.isTile())"
-            ".map(n => { const m = w._tree.findAncestorMonitor(n); "
+            "const safe = (f) => { try { return f(); } catch (e) { return `error: ${e}`; } }; "
+            "const windows = () => safe(() => w._tree.getNodeByType('WINDOW')"
+            ".filter(n => n.isTile()).map(n => { const m = w._tree.findAncestorMonitor(n); "
             "return `${n.nodeValue.get_title()}:${m ? m.nodeValue : '-'}:"
-            "${n.nodeValue.get_monitor()}`; }); "
-            "const state = () => ({ tree: w._monitorKey, live: w._monitorSetKey(), "
-            "windows: windows() }); "
-            "const sync = w._syncSameScreens; const reload = w.reloadTree; "
-            "w._syncSameScreens = function () { const before = state(); "
-            "const kept = sync.call(this); trace.push({ call: 'sync', kept, ...before }); "
-            "return kept; }; "
-            "w.reloadTree = function (from) { trace.push({ call: 'reload', from, ...state() }); "
-            "return reload.call(this, from); }; "
+            "${n.nodeValue.get_monitor()}`; })); "
+            "const state = () => ({ n: global.display.get_n_monitors(), tree: w._monitorKey, "
+            "live: safe(() => w._monitorSetKey()), windows: windows() }); "
+            "w._forgeTraceMark = true; "
+            "for (const name of " + names + ") { const orig = w[name]; "
+            "w[name] = function (...args) { const entry = { call: name, args: args.map("
+            "a => (a && a.get_title) ? safe(() => a.get_title()) : a), ...state() }; "
+            "try { const out = orig.apply(this, args); entry.out = out; return out; } "
+            "catch (e) { entry.error = String(e); throw e; } "
+            "finally { entry.after = windows(); trace.push(entry); } }; } "
+            "globalThis._forgeMonitorTraceIds = ["
+            "[Main.layoutManager, Main.layoutManager.connect('monitors-changed', "
+            "() => trace.push({ call: 'monitors-changed', ...state() }))], "
+            "[Main.extensionManager, Main.extensionManager.connect('extension-state-changed', "
+            "(_m, ext) => { if (ext.uuid === 'forge@jmmaranan.com') "
+            "trace.push({ call: 'extension-state', state: ext.state }); })]]; "
             "return 'ok'; })()"
         )
 
-    def stop_monitor_trace(self) -> list:
-        """Remove the recording start_monitor_trace installed and return what it saw."""
+    def stop_monitor_trace(self) -> dict:
+        """Remove what start_monitor_trace installed. Returns whether the live window manager
+        is the traced instance, and the recorded entries."""
+        names = json.dumps([*self._TRACED, "_forgeTraceMark"])
         raw = self.eval(
             "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"
-            ".stateObj?.extWm; if (w) { delete w._syncSameScreens; delete w.reloadTree; } "
-            "return JSON.stringify(globalThis._forgeMonitorTrace ?? []); })()"
+            ".stateObj?.extWm; const same = !!(w && w._forgeTraceMark); "
+            "if (w) for (const name of " + names + ") delete w[name]; "
+            "for (const [o, id] of globalThis._forgeMonitorTraceIds ?? []) o.disconnect(id); "
+            "globalThis._forgeMonitorTraceIds = []; "
+            "const trace = globalThis._forgeMonitorTrace ?? []; "
+            "globalThis._forgeMonitorTrace = []; "
+            "return JSON.stringify({ sameInstance: same, trace }); })()"
         )
-        return json.loads(raw) if isinstance(raw, str) else []
+        return json.loads(raw) if isinstance(raw, str) else {}
 
     def get_window_group_child_count(self) -> int:
         """Number of actors parented in global.window_group — the leak gauge for
