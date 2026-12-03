@@ -165,6 +165,11 @@ still reports its old index. Until then `updateMetaWorkspaceMonitor` holds a
 differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tree from
 <reason>` and the immediate reload logs both keys, so a reload is visible in the journal.
 
+Only `_onMonitorsChanged` arms or re-arms the settle (close-spec-gaps-followups:F117). A held
+`window-entered-monitor` re-home and a held reconcile wait without touching it: when they
+re-armed it, every drag of the user restarted the 15 s, the settle ran as long as the user
+kept moving windows, and each move snapped back on the next render.
+
 ## Floating subsystem
 
 Float is the node's `mode` (`FLOAT`), set by `processFloats` each render — a float

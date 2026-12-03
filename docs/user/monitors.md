@@ -49,7 +49,9 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
   locked and for 30 seconds after the unlock, it reloads only once it has held for 15
   seconds, never while locked, and a set that comes back meanwhile only re-renders. A
   dock that drops and restores its monitors when the screens wake keeps the layout: the
-  tiled windows Mutter moves in between keep their place in the tree.
+  tiled windows Mutter moves in between keep their place in the tree. Moving windows does
+  not prolong the wait, but a window moved to another screen during it goes back to its
+  place; move it again once the wait is over.
 - The reload (`reloadTree()`) rebuilds the `mo{m}ws{n}`
   nodes for the new monitors and adds every window back to the tree. Stacked and
   tabbed groups survive the reload when at least two of their windows land back
