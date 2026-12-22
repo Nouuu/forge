@@ -165,6 +165,11 @@ still reports its old index. Until then `updateMetaWorkspaceMonitor` holds a
 differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tree from
 <reason>` and the immediate reload logs both keys, so a reload is visible in the journal.
 
+The end of a settle tries it too (close-spec-gaps-followups:F140): `_onMonitorsSettled` calls
+`_syncSameScreens(true)`, which accepts a renumber without the window check. A flap has moved
+the windows from screen to screen by then, so their live monitor proves nothing, and the rects
+prove as much as the identical key does. "Moved" keeps the check.
+
 While a settle is pending and the live key differs from `_monitorKey`, the idle render of
 `renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the
 previous set, and drawing it piled every window on whichever screen took index 0. The end of
