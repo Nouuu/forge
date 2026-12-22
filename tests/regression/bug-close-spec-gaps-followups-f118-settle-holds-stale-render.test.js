@@ -125,6 +125,19 @@ describe("close-spec-gaps-followups:F118: a settle holds the render of a stale t
     expect(before[0].y).toBe(2160);
   });
 
+  it("holds a render queued before the reload that ends the settle", () => {
+    const before = [frame(a), frame(b)];
+    wm.renderTree("focus", true);
+    Main.sessionMode.isLocked = false;
+    timers = timers.filter((t) => t.cb());
+
+    // GLib runs the render first: the reload idle has a lower priority.
+    pending.shift()();
+
+    expect(wm._reloadTreeSrcId).toBeTruthy();
+    expect([frame(a), frame(b)]).toEqual(before);
+  });
+
   it("tiles them on their own screen once the settle ends", () => {
     Main.sessionMode.isLocked = false;
     timers = timers.filter((t) => t.cb());
