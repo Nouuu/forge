@@ -383,23 +383,7 @@ class TestMonitorHotPlug:
         if shell_proxy.get_monitor_count() < 2:
             pytest.skip("requires 2 virtual monitors (FORGE_E2E_VIRTUAL_MONITORS=2)")
 
-        for moved in (1, 2, 3):
-            assert shell_proxy.activate_window_on_monitor(0) == "ok"
-            assert shell_proxy.move_focused_window_to_monitor(1) == "ok"
-            wait_for(
-                lambda: [w for w in shell_proxy.get_windows() if self._on_monitor(w, 1)],
-                predicate=lambda on1, n=moved: len(on1) == n,
-                message=f"setup: {moved} window(s) should sit on monitor 1",
-            )
-        res = shell_proxy.fuzz_drag("rightmost", "leftmost", "bottom")
-        assert isinstance(res, dict) and res.get("ok") and res.get("dropped"), res
-        wait_for(
-            lambda: _cons(shell_proxy.get_forge_tree()),
-            predicate=lambda cons: ("VSPLIT", 2) in cons,
-            message="setup: no VSPLIT column of two on monitor 1",
-        )
-        # No resize may still be in flight when the monitor drops.
-        wait_for_stable(shell_proxy.get_windows)
+        self._column_on_monitor_1(shell_proxy)
 
         try:
             shell_proxy.set_session_lock_flag(True)
@@ -429,7 +413,7 @@ class TestMonitorHotPlug:
             shell_proxy.set_virtual_monitor_count(2)
 
     def _column_on_monitor_1(self, shell_proxy):
-        """Setup for F116: three windows on monitor 1, two of them as a VSPLIT column."""
+        """Three windows on monitor 1, two of them as a VSPLIT column, no resize in flight."""
         for moved in (1, 2, 3):
             assert shell_proxy.activate_window_on_monitor(0) == "ok"
             assert shell_proxy.move_focused_window_to_monitor(1) == "ok"
@@ -438,12 +422,16 @@ class TestMonitorHotPlug:
                 predicate=lambda on1, n=moved: len(on1) == n,
                 message=f"setup: {moved} window(s) should sit on monitor 1",
             )
+        # The drag aims at live frames: let the last move finish its resizes first.
+        frames = wait_for_stable(shell_proxy.get_windows)
+        tree = shell_proxy.get_forge_tree()
         res = shell_proxy.fuzz_drag("rightmost", "leftmost", "bottom")
         assert isinstance(res, dict) and res.get("ok") and res.get("dropped"), res
         wait_for(
             lambda: _cons(shell_proxy.get_forge_tree()),
             predicate=lambda cons: ("VSPLIT", 2) in cons,
-            message="setup: no VSPLIT column of two on monitor 1",
+            message="setup: no VSPLIT column of two on monitor 1; before the drag: "
+            f"frames {[w.get('rect') for w in frames]}, tree {tree}, drop {res}",
         )
         wait_for_stable(shell_proxy.get_windows)
 
