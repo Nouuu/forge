@@ -473,6 +473,12 @@ class TestMonitorHotPlug:
             assert shell_proxy.start_monitor_trace() == "ok"
             shell_proxy.set_virtual_monitor_count(2, [(0, 0), (MONITOR_1_X, 120)])
             self._assert_column_kept(shell_proxy, "a moved monitor rebuilt the column flat")
+            # Mutter may send some of them to the primary first (their preferred monitor).
+            wait_for(
+                shell_proxy.get_windows,
+                predicate=lambda ws: len(ws) == 3 and all(self._on_monitor(w, 1) for w in ws),
+                message="the windows did not come back to the moved monitor",
+            )
         finally:
             shell_proxy.stop_monitor_trace()
             shell_proxy.set_virtual_monitor_count(2)

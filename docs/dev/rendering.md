@@ -156,10 +156,11 @@ same count, primary index and size at each index: it stores the live key and the
 re-places the windows from the live work areas. "Renumbered" means the same distinct
 rects with the primary's rect unchanged: it renames each `mo{m}ws{n}` through the map,
 renumbers `monitor-skip-tile` (`_renumberSkipList` with that key) and stores the live key.
-Both need every tracked tiled window to report the mapped index already, because Mutter
-keeps windows on their physical output (`meta_window_find_monitor_from_id`, by winsys
-id): a map the windows disagree with means the user swapped two equal screens, and the
-reload runs. The check can only run here: Mutter updates the windows one by one inside
+Both need every tracked tiled window to report the mapped index already. Mutter sends each
+window to its preferred monitor first, then to the one it was on
+(`meta_window_find_monitor_from_id`), so a window opened on one screen and moved to another
+can leave on any change; the windows then disagree with the map and the settle decides.
+The check can only run here: Mutter updates the windows one by one inside
 `monitors-changed-internal` and emits each `window-entered-monitor` there, before the
 public `monitors-changed` the shell re-emits synchronously, so a window not reached yet
 still reports its old index. Until then `updateMetaWorkspaceMonitor` holds a
@@ -168,9 +169,13 @@ differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tre
 <reason>` and the end of a settle logs both keys, so a reload is visible in the journal.
 
 The end of a settle tries it too (close-spec-gaps-followups:F140): `_onMonitorsSettled` calls
-`_syncSameScreens(true)`, which accepts a renumber without the window check. A flap has moved
-the windows from screen to screen by then, so their live monitor proves nothing, and the rects
-prove as much as the identical key does. "Moved" keeps the check.
+`_syncSameScreens(true)`, which skips the window check. Mutter may have moved the windows from
+screen to screen by then, so their live monitor proves nothing, and the rects prove as much as
+the identical key does. The cost: two screens of the same size that traded both number and
+place keep the layout by number. A `window-added` is held like a `window-entered-monitor` when
+the window changed monitor (`_isMonitorMove`): with workspaces only on the primary, a window
+Mutter sends there joins a workspace. One that stays on its monitor went to another workspace
+and is followed at once.
 
 While a settle is pending and the live key differs from `_monitorKey`, the idle render of
 `renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the

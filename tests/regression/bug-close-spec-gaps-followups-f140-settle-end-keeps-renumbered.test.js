@@ -20,9 +20,14 @@ import { Rectangle } from "../mocks/gnome/Meta.js";
  * `_syncSameScreens`, whose window veto would refuse anyway: that check protects the moment
  * of the signal, and says nothing after a flap has moved the windows around.
  *
- * Fix: the end of the settle calls `_syncSameScreens(true)`, which accepts a renumber on the
- * rects alone, as an identical key is accepted. A "moved" set keeps the veto: two equal
- * screens the user swapped look exactly like it.
+ * Fix: the end of the settle calls `_syncSameScreens(true)`, which accepts the same screens on
+ * the rects alone, as an identical key is accepted.
+ *
+ * CI 2026-12-22 (GNOME 49 and 50, a monitor moved by 120 px): a "moved" set first kept the
+ * veto there, and the tree reloaded flat. Mutter sends each window to its preferred monitor
+ * first (`meta_window_find_monitor_from_id`), not to the one it is on, so a window that was
+ * opened on another screen leaves on any change. And its `window-added` re-homed it in the
+ * tree during the settle, which held `window-entered-monitor` only.
  */
 const WIDE = { x: 0, y: 0, width: 3440, height: 1440 };
 const SIDE = { x: 3440, y: 0, width: 2560, height: 1440 };
@@ -100,7 +105,7 @@ describe("close-spec-gaps-followups:F140: the end of a settle keeps renumbered s
     ctx = createWindowManagerFixture({
       globals: {
         display: { monitorCount: 2, monitorGeometries: [WIDE, SIDE] },
-        workspaceManager: { workspaceCount: 1 },
+        workspaceManager: { workspaceCount: 2 },
       },
     });
     tree = ctx.tree;
@@ -136,8 +141,36 @@ describe("close-spec-gaps-followups:F140: the end of a settle keeps renumbered s
     expect(c.nodeValue.get_frame_rect().x).toBeGreaterThanOrEqual(SIDE.x);
   });
 
-  it("still reloads a moved set the windows disagree with", () => {
-    flapTo([WIDE, { ...SIDE, x: SIDE.x + 100 }], 0);
+  it("keeps the layout when a screen only moved and Mutter sent its window elsewhere", () => {
+    flapTo([WIDE, { ...SIDE, y: 120 }], 0);
+    settle();
+
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(monitorOf(c)).toBe("mo1ws0");
+    expect(c.nodeValue.get_frame_rect().x).toBeGreaterThanOrEqual(SIDE.x);
+  });
+
+  it("keeps the place of a window whose window-added follows Mutter's move", () => {
+    flapTo([WIDE, { ...SIDE, y: 120 }], 0);
+    wm.updateMetaWorkspaceMonitor("window-added", 0, c.nodeValue);
+    expect(monitorOf(c)).toBe("mo1ws0");
+
+    settle();
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(monitorOf(c)).toBe("mo1ws0");
+  });
+
+  it("still follows a window the user sends to another workspace during the settle", () => {
+    flapTo([WIDE, { ...SIDE, y: 120 }], 0);
+    a.nodeValue._workspace = ctx.workspaces[1];
+    wm.updateMetaWorkspaceMonitor("window-added", 0, a.nodeValue);
+
+    expect(monitorOf(a)).toBe("mo0ws1");
+    expect(monitorOf(b)).toBe("mo0ws0");
+  });
+
+  it("still reloads when a screen of another size came back", () => {
+    flapTo([WIDE, { ...SIDE, width: 1920, height: 1080 }], 0);
     settle();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");

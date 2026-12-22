@@ -42,9 +42,9 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
 - The same screens coming back in another form keep the tree too: renumbered (a dock
   that restores its monitors in another order, so another screen has the first number),
   or moved (same screens, same sizes, a new position, as when a laptop panel comes back
-  at another offset). The `monitor-skip-tile` setting follows a renumber. When two
-  screens of the same size swap places, the layout follows the screens Mutter keeps the
-  windows on, and the tree reloads.
+  at another offset). The `monitor-skip-tile` setting follows a renumber. GNOME may send
+  some windows to another screen meanwhile; they come back to their place after the wait
+  described below.
 - A changed set reloads the tree once it has held for 5 seconds, or for 15 seconds while
   the session is locked and for 30 seconds after the unlock (never while locked). Until
   then Forge places no window: after you plug or unplug a screen, windows stay where GNOME

@@ -30,8 +30,9 @@ import { Rectangle } from "../mocks/gnome/Meta.js";
  * reports its new index. "Moved" (same count, same primary index, same size at each
  * index) stores the live key; "renumbered" (the same distinct rects, the primary's rect
  * unchanged) renames each monitor node and `monitor-skip-tile` through the map and stores
- * the live key. Both need every tracked tiled window to report the mapped index (Mutter
- * keeps windows on their physical output), or today's path runs. Until `monitors-changed`
+ * the live key. Both need every tracked tiled window to report the mapped index, or the
+ * settle decides (F140: Mutter sends a window to its preferred monitor, maybe another one).
+ * Until `monitors-changed`
  * has run, a `window-entered-monitor` re-home waits while the live key differs.
  * `reloadTree` logs its reason, so a silent reload shows in the journal.
  */
