@@ -165,6 +165,11 @@ still reports its old index. Until then `updateMetaWorkspaceMonitor` holds a
 differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tree from
 <reason>` and the immediate reload logs both keys, so a reload is visible in the journal.
 
+While a settle is pending and the live key differs from `_monitorKey`, the idle render of
+`renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the
+previous set, and drawing it piled every window on whichever screen took index 0. The end of
+the settle always renders or reloads, so a window opened meanwhile is placed then.
+
 Only `_onMonitorsChanged` arms or re-arms the settle (close-spec-gaps-followups:F117). A held
 `window-entered-monitor` re-home and a held reconcile wait without touching it: when they
 re-armed it, every drag of the user restarted the 15 s, the settle ran as long as the user
