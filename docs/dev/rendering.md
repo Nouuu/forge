@@ -133,12 +133,12 @@ nodes at the new count and tears down the stale `St.Bin`s in one step. The signa
 is `Main.layoutManager::monitors-changed` — **MetaDisplay does not emit it**
 (forge-0rb6), and the handler ignores a zero-monitor report so a KVM switch or lock
 does not wipe the tree. A changed set does not reload at once
-(close-spec-gaps-followups:F78). Near a lock (`_nearLock`: locked, or within `UNLOCK_GRACE_MS`,
-30 s, of the unlock the extension reports through `noteUnlock`), `_armMonitorSettle` waits
-`MONITOR_SETTLE_MS` (15 s: the dock in the report dropped its link about every 11 s)
-with the session unlocked; elsewhere it waits `MONITOR_SETTLE_SHORT_MS` (5 s, F139: a dock
-in use listed its screens again in steps 3 s apart). A settle that began near a lock keeps
-the 15 s when it is re-armed after the grace. `_onMonitorsSettled` then renders if the set
+(close-spec-gaps-followups:F78). `_armMonitorSettle` waits with the session unlocked: `MONITOR_SETTLE_MS` (15 s: the dock in the
+report dropped its link about every 11 s) while locked, and for `UNLOCK_GRACE_MS` (30 s) after
+the unlock the extension reports through `noteUnlock` when the set already changed since the lock
+(`noteLock`, F147); `MONITOR_SETTLE_SHORT_MS` (5 s, F139: a dock in use listed its screens again
+in steps 3 s apart) otherwise. A settle that began with 15 s keeps them when it is re-armed.
+`_onMonitorsSettled` then renders if the set
 came back to the tree's (`_monitorKey`) or reloads once. Meanwhile (`_monitorsInFlux`) a
 `window-entered-monitor` and the idle workspace reconcile leave the windows Mutter
 moved where they are in the tree; the reload itself still re-homes every window. A set
@@ -184,10 +184,15 @@ A workspace added or removed during a settle does not re-track the windows eithe
 `workspaceAdded` and `workspaceRemoved` for the next `workareas-changed`. With dynamic
 workspaces, a screen that drops sends its windows to the primary and can add one.
 
-While a settle or its reload is pending and the live key differs from `_monitorKey`, the idle
-render of `renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the
-previous set, and drawing it piled every window on whichever screen took index 0. The end of
-the settle always renders or reloads, so a window opened meanwhile is placed then.
+While a settle or its reload is pending and the live key differs from `_monitorKey`, the tree is
+stale (`_isMonitorTreeStale`): its indices belong to the previous set, and drawing it whole piled
+every window on whichever screen took index 0 (close-spec-gaps-followups:F118). The render then
+places only what it can recognise (F146). `liveMonitorIndex` gives the live index of a tree
+monitor whose size is unique in both sets, and null for any other: `processNode` skips those,
+`visibleMonitorNodes` leaves them out so their bars are hidden, and `apply` moves only a window
+that already is on its monitor's screen (`isOnLiveMonitor`). Holding everything left the tab bars
+of the screen that stayed at its old position, off screen. The end of the settle always renders
+or reloads, so a window opened meanwhile is placed then.
 
 Only `_onMonitorsChanged` arms or re-arms the settle (close-spec-gaps-followups:F117). A held
 `window-entered-monitor` re-home and a held reconcile wait without touching it: when they

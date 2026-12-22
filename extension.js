@@ -321,6 +321,7 @@ export default class ForgeExtension extends Extension {
       Logger.info("lock-screen on session change");
       this.keybindings?.disable();
       this._removeIndicator();
+      if (!this._locked) this.extWm?.noteLock();
       this._locked = true;
     } else if (session.currentMode === "user" || session.parentMode === "user") {
       Logger.info("user on session change");

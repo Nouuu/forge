@@ -181,9 +181,11 @@ describe("close-spec-gaps-followups:F139: a dock flap away from a lock keeps the
 
   it("keeps 15 seconds for a dock that woke from a lock, past the grace too", () => {
     const unlockedAt = Date.now();
-    wm.noteUnlock();
+    Main.sessionMode.isLocked = true;
     change([WIDE], 0, [0, 0, 0]);
     expect(settleTimer().interval).toBe(15000);
+    Main.sessionMode.isLocked = false;
+    wm.noteUnlock();
 
     const clock = vi.spyOn(Date, "now").mockReturnValue(unlockedAt + 31000);
     change([WIDE, SIDE], 0, [0, 0, 1]);

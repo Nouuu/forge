@@ -397,7 +397,7 @@ describe("close-spec-gaps-followups:F78: the extension tells the window manager 
   beforeEach(() => {
     ext = new ForgeExtension();
     ext.keybindings = { enable: vi.fn(), disable: vi.fn() };
-    ext.extWm = { noteUnlock: vi.fn() };
+    ext.extWm = { noteLock: vi.fn(), noteUnlock: vi.fn() };
   });
 
   it("notes a lock followed by the user session, once", () => {
@@ -405,6 +405,8 @@ describe("close-spec-gaps-followups:F78: the extension tells the window manager 
     expect(ext.extWm.noteUnlock).not.toHaveBeenCalled();
 
     ext._onSessionModeChanged({ currentMode: "unlock-dialog", parentMode: "user" });
+    ext._onSessionModeChanged({ currentMode: "unlock-dialog", parentMode: "user" });
+    expect(ext.extWm.noteLock).toHaveBeenCalledTimes(1);
     ext._onSessionModeChanged({ currentMode: "user" });
     ext._onSessionModeChanged({ currentMode: "user" });
 

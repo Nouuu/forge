@@ -45,13 +45,18 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
   at another offset). The `monitor-skip-tile` setting follows a renumber. GNOME may send
   some windows to another screen meanwhile; they come back to their place after the wait
   described below.
-- A changed set reloads the tree once it has held for 5 seconds, or for 15 seconds while
-  the session is locked and for 30 seconds after the unlock (never while locked). Until
-  then Forge places no window: after you plug or unplug a screen, windows stay where GNOME
-  puts them, then tile. A set that comes back meanwhile only re-renders, so a dock that
-  drops and restores its monitors keeps the layout. Moving windows does not prolong the
-  wait. A window you move to a new screen during it stays there; when the old screens come
-  back instead, every tiled window returns to its place in the layout.
+- A changed set reloads the tree once it has held for 5 seconds. It takes 15 seconds while the
+  session is locked, and for 30 seconds after the unlock if the screens already changed since
+  the lock, because a dock can drop and restore them several times while it wakes. The tree is
+  never reloaded while locked.
+- Until then Forge keeps placing the windows and tab bars of the screens that stay. It knows a
+  screen by its size, so it leaves alone two screens of the same size. The windows GNOME moves
+  from an unplugged screen, or back to one you plug in, keep the size GNOME gives them until the
+  wait ends.
+- A set that comes back meanwhile only re-renders, so a dock that drops and restores its
+  monitors keeps the layout. Moving windows does not prolong the wait. A window you move to a
+  new screen during it stays there; when the old screens come back instead, every tiled window
+  returns to its place in the layout.
 - The reload (`reloadTree()`) rebuilds the `mo{m}ws{n}`
   nodes for the new monitors and adds every window back to the tree. Stacked and
   tabbed groups survive the reload when at least two of their windows land back

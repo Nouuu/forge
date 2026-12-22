@@ -251,6 +251,9 @@ export function createTreeFixture(options = {}) {
 
   // Create minimal WindowManager mock needed by Tree
   const mockWindowManager = {
+    // No monitor settle in a tree-only fixture: every screen is where the tree has it.
+    liveMonitorIndex: (index) => index,
+    isOnLiveMonitor: () => true,
     ext: {
       settings: mockSettings,
     },

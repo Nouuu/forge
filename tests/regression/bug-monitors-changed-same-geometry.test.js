@@ -108,11 +108,11 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
 
-    // The reload above captured the 1-monitor set and rendered once; the same set
-    // again is "equal" and renders a second time without reloading.
+    // The change rendered the screens it knows (F146), the reload rendered the new set; the
+    // same set again is "equal" and renders a third time without reloading.
     ctx.windowManager._onMonitorsChanged();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
-    expect(renderSpy).toHaveBeenCalledTimes(2);
+    expect(renderSpy).toHaveBeenCalledTimes(3);
   });
 
   it("one geometry differs: reloads", () => {
