@@ -171,14 +171,21 @@ differs from `_monitorKey` (`_monitorSetDiffers`). `reloadTree` logs `reload tre
 The end of a settle tries it too (close-spec-gaps-followups:F140): `_onMonitorsSettled` calls
 `_syncSameScreens(true)`, which skips the window check. Mutter may have moved the windows from
 screen to screen by then, so their live monitor proves nothing, and the rects prove as much as
-the identical key does. The cost: two screens of the same size that traded both number and
-place keep the layout by number. A `window-added` is held like a `window-entered-monitor` when
+the identical key does. Two equal screens that trade numbers fit both "moved" (same size at
+each index) and "renumbered" (F141): at the signal the map the windows agree with wins, once
+settled the rects do, so "renumbered" comes first. The cost: two equal screens that traded
+both number and place keep the layout by number. A `window-added` is held like a `window-entered-monitor` when
 the window changed monitor (`_isMonitorMove`): with workspaces only on the primary, a window
 Mutter sends there joins a workspace. One that stays on its monitor went to another workspace
 and is followed at once.
 
-While a settle is pending and the live key differs from `_monitorKey`, the idle render of
-`renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the
+A workspace added or removed during a settle does not re-track the windows either
+(close-spec-gaps-followups:F142): `_onWorkareasChanged` only renders and leaves
+`workspaceAdded` and `workspaceRemoved` for the next `workareas-changed`. With dynamic
+workspaces, a screen that drops sends its windows to the primary and can add one.
+
+While a settle or its reload is pending and the live key differs from `_monitorKey`, the idle
+render of `renderTree` places nothing (close-spec-gaps-followups:F118): the tree's indices belong to the
 previous set, and drawing it piled every window on whichever screen took index 0. The end of
 the settle always renders or reloads, so a window opened meanwhile is placed then.
 
