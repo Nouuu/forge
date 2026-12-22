@@ -1345,7 +1345,7 @@ class ShellProxy:
         """Remove what start_monitor_trace installed. Returns whether the live window manager
         is the traced instance, and the recorded entries."""
         names = json.dumps([*self._TRACED, "_forgeTraceMark"])
-        raw = self.eval(
+        return self.eval(
             "(function(){ const w = Main.extensionManager.lookup('forge@jmmaranan.com')"
             ".stateObj?.extWm; const same = !!(w && w._forgeTraceMark); "
             "if (w) for (const name of " + names + ") delete w[name]; "
@@ -1355,7 +1355,6 @@ class ShellProxy:
             "globalThis._forgeMonitorTrace = []; "
             "return JSON.stringify({ sameInstance: same, trace }); })()"
         )
-        return json.loads(raw) if isinstance(raw, str) else {}
 
     def get_window_group_child_count(self) -> int:
         """Number of actors parented in global.window_group — the leak gauge for
