@@ -1066,6 +1066,9 @@
         if (dropped) wm.moveWindowToPointer(dragged);
         const dbg = { zone, draggedMode: dragged ? dragged.mode : null, tgtNode: dropped };
         wm.getPointer = origGetPointer;
+        // close-spec-gaps-followups:F78: the grab end drops too. Without a target it does not
+        // drop a second time, at the real pointer or on a frame still being resized.
+        wm.nodeWinAtPointer = null;
         wm._handleGrabOpEnd(display, src, grabOp);
         display.get_focus_window = origFocus;
         return JSON.stringify({ ok: true, zone, dropped, dbg });
