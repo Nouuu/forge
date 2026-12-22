@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import { NODE_TYPES } from "../../../lib/extension/tree.js";
 import { createWindowManagerFixture } from "../../mocks/helpers/index.js";
@@ -23,16 +24,25 @@ import { withSignals } from "../../mocks/helpers/signalMixin.js";
  * Fix: connect Main.layoutManager::monitors-changed and reload the tree. reloadTree
  * already rebuilds the scaffold at the live monitor count, tears down the old bins
  * (Tree._removeScaffoldBins) and preserves stacked/tabbed groupings (forge-bqa), so
- * this needs no new sync or teardown logic of its own.
+ * this needs no new sync or teardown logic of its own. The reload ends a short settle
+ * (close-spec-gaps-followups:F139).
  */
 describe("monitor hot-plug", () => {
-  let ctx;
+  let ctx, settle;
+  const realTimeoutAdd = GLib.timeout_add;
 
   beforeEach(() => {
     Main.layoutManager._reset();
+    GLib.timeout_add = (priority, interval, cb) => {
+      settle = cb;
+      return 1;
+    };
   });
 
-  afterEach(() => ctx?.cleanup());
+  afterEach(() => {
+    GLib.timeout_add = realTimeoutAdd;
+    ctx?.cleanup();
+  });
 
   const monitorNodes = () => ctx.tree.getNodeByType(NODE_TYPES.MONITOR);
 
@@ -46,6 +56,7 @@ describe("monitor hot-plug", () => {
     global.display.get_n_monitors.mockReturnValue(2);
     // The GLib mock runs idle_add callbacks synchronously, so reloadTree lands here.
     ctx.windowManager._onMonitorsChanged();
+    settle();
 
     expect(ctx.tree.findNode("mo1ws0")).not.toBeNull();
     expect(ctx.tree.findNode("mo1ws1")).not.toBeNull();
@@ -63,6 +74,7 @@ describe("monitor hot-plug", () => {
     global.display.get_n_monitors.mockReturnValue(1);
     // The GLib mock runs idle_add callbacks synchronously, so reloadTree lands here.
     ctx.windowManager._onMonitorsChanged();
+    settle();
 
     expect(ctx.tree.findNode("mo1ws0")).toBeNull();
     for (const bin of staleBins) {
@@ -106,6 +118,7 @@ describe("monitor hot-plug", () => {
     // The connected handler is the real one.
     const reloadSpy = vi.spyOn(wm, "reloadTree").mockImplementation(() => {});
     Main.layoutManager.emit("monitors-changed");
+    settle();
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
 
     wm._removeSignals();

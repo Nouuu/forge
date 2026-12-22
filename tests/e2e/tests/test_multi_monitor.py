@@ -339,6 +339,7 @@ class TestMonitorHotPlug:
             wait_for(
                 shell_proxy.get_forge_monitor_nodes,
                 predicate=lambda nodes: nodes and not any(n.startswith("mo1") for n in nodes),
+                timeout=SETTLE_TIMEOUT,
                 message="tree still holds mo1* nodes after the unplug",
             )
             # Both windows now tile on the surviving monitor, side by side.
@@ -517,6 +518,7 @@ class TestMonitorHotPlug:
             wait_for(
                 shell_proxy.get_forge_monitor_nodes,
                 predicate=lambda nodes: nodes and not any(n.startswith("mo1") for n in nodes),
+                timeout=SETTLE_TIMEOUT,
             )
 
             shell_proxy.set_virtual_monitor_count(2)
@@ -526,6 +528,7 @@ class TestMonitorHotPlug:
             wait_for(
                 shell_proxy.get_forge_monitor_nodes,
                 predicate=lambda nodes: "mo1ws0" in nodes,
+                timeout=SETTLE_TIMEOUT,
                 message="no mo1ws0 node after the replug — hot-plug did not add the monitor",
             )
 
@@ -583,6 +586,11 @@ class TestMonitorHotPlug:
 
         try:
             shell_proxy.set_virtual_monitor_count(2, self.LIVE_LAYOUT)
+            wait_for(
+                shell_proxy.is_monitor_settle_idle,
+                timeout=SETTLE_TIMEOUT,
+                message="setup: the monitor settle did not finish",
+            )
             wait_for(
                 shell_proxy.get_forge_monitor_nodes,
                 predicate=lambda nodes: {"mo0ws0", "mo1ws0"} <= set(nodes),

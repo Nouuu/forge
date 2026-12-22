@@ -45,13 +45,13 @@ Forge handles a monitor hot-plug through the shell's `monitors-changed` signal:
   at another offset). The `monitor-skip-tile` setting follows a renumber. When two
   screens of the same size swap places, the layout follows the screens Mutter keeps the
   windows on, and the tree reloads.
-- A changed set reloads the tree at once, except around a lock. While the session is
-  locked and for 30 seconds after the unlock, it reloads only once it has held for 15
-  seconds, never while locked, and a set that comes back meanwhile only re-renders. A
-  dock that drops and restores its monitors when the screens wake keeps the layout: the
-  tiled windows Mutter moves in between keep their place in the tree. Moving windows does
-  not prolong the wait, but a window moved to another screen during it goes back to its
-  place; move it again once the wait is over.
+- A changed set reloads the tree once it has held for 5 seconds, or for 15 seconds while
+  the session is locked and for 30 seconds after the unlock (never while locked). Until
+  then Forge places no window: after you plug or unplug a screen, windows stay where GNOME
+  puts them, then tile. A set that comes back meanwhile only re-renders, so a dock that
+  drops and restores its monitors keeps the layout. Moving windows does not prolong the
+  wait. A window you move to a new screen during it stays there; when the old screens come
+  back instead, every tiled window returns to its place in the layout.
 - The reload (`reloadTree()`) rebuilds the `mo{m}ws{n}`
   nodes for the new monitors and adds every window back to the tree. Stacked and
   tabbed groups survive the reload when at least two of their windows land back

@@ -178,7 +178,9 @@ describe("close-spec-gaps-followups:F116: the same screens renumbered or moved k
     renumber();
     monitorsChange((n) => (n === c ? 1 : 0));
 
-    expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
+    // close-spec-gaps-followups:F140: refused now, decided on the rects once settled.
+    expect(monitorOf(c)).toBe("mo1ws0");
+    expect(wm._monitorSettleId).toBeTruthy();
   });
 
   it("holds an enter re-home until monitors-changed has classified the set", () => {
@@ -209,6 +211,7 @@ describe("close-spec-gaps-followups:F116: the same screens renumbered or moved k
     const debug = vi.spyOn(Logger, "debug");
     display.get_n_monitors.mockReturnValue(1);
     wm._onMonitorsChanged();
+    timers.forEach((t) => t.cb());
 
     expect(debug).toHaveBeenCalledWith(expect.stringMatching(/^reload tree from monitors-changed/));
     expect(debug).toHaveBeenCalledWith(expect.stringMatching(/differs from .*, reload$/));

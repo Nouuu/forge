@@ -64,6 +64,10 @@ describe("close-spec-gaps-followups:F118: a settle holds the render of a stale t
     display.get_n_monitors.mockReturnValue(geometries.length);
     display.get_monitor_geometry.mockImplementation((i) => new Rectangle(geometries[i]));
     display.get_primary_monitor.mockReturnValue(primary);
+    // move() clamps against the monitor under the target rect, among the live ones.
+    display.get_monitor_index_for_rect.mockImplementation(({ y }) =>
+      geometries.findIndex((g) => y >= g.y && y < g.y + g.height)
+    );
   }
 
   const frame = (n) => {
@@ -86,6 +90,7 @@ describe("close-spec-gaps-followups:F118: a settle holds the render of a stale t
     const { monitor } = getWorkspaceAndMonitor(ctx, 0, 0);
     a = createWindowNode(ctx.tree, monitor, { windowOverrides: { id: "a" } }).nodeWindow;
     b = createWindowNode(ctx.tree, monitor, { windowOverrides: { id: "b" } }).nodeWindow;
+    display.get_tab_list.mockReturnValue([a.nodeValue, b.nodeValue]);
     wm.renderTree("setup");
     flush();
 
@@ -125,7 +130,9 @@ describe("close-spec-gaps-followups:F118: a settle holds the render of a stale t
     timers = timers.filter((t) => t.cb());
     flush();
 
-    for (const n of ctx.tree.getNodeByType("WINDOW")) {
+    const windows = ctx.tree.getNodeByType("WINDOW");
+    expect(windows.length).toBe(2);
+    for (const n of windows) {
       expect(ctx.tree.findAncestorMonitor(n).nodeValue).toBe("mo1ws0");
       expect(frame(n).y).toBeGreaterThanOrEqual(2160);
     }

@@ -25,12 +25,13 @@ import {
  * one string key when it completes; `_onMonitorsChanged` reloads only when the live
  * key differs and otherwise just renders. A zero-monitor report is still ignored and a
  * `null` geometry (forge-fhen10 mid-transition) compares as changed, so both keep
- * today's behaviour.
+ * today's behaviour. Since close-spec-gaps-followups:F139 the reload ends a short settle.
  */
 describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tree", () => {
   let ctx, tree, display, reloadSpy, renderSpy;
   const realIdleAdd = GLib.idle_add;
-  let pending;
+  const realTimeoutAdd = GLib.timeout_add;
+  let pending, settle;
 
   // The default GLib mock runs idle_add synchronously. Defer and flush by hand, like
   // real GJS, so the debounce sees a pending reload (same recipe as
@@ -62,6 +63,10 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
       pending.push(cb);
       return pending.length;
     };
+    GLib.timeout_add = (priority, interval, cb) => {
+      settle = cb;
+      return 1;
+    };
     ctx = twoMonitors();
     tree = ctx.tree;
     display = ctx.display;
@@ -74,6 +79,7 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
 
   afterEach(() => {
     GLib.idle_add = realIdleAdd;
+    GLib.timeout_add = realTimeoutAdd;
     ctx.cleanup();
   });
 
@@ -97,6 +103,7 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_n_monitors.mockReturnValue(1);
 
     ctx.windowManager._onMonitorsChanged();
+    settle();
     flush();
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
@@ -115,6 +122,7 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     );
 
     ctx.windowManager._onMonitorsChanged();
+    settle();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });
@@ -123,6 +131,7 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_primary_monitor.mockReturnValue(1);
 
     ctx.windowManager._onMonitorsChanged();
+    settle();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });
@@ -145,6 +154,7 @@ describe("Bug monitors-changed-same-geometry: unchanged monitor set keeps the tr
     display.get_monitor_geometry.mockImplementation((i) => (i === 1 ? null : original(i)));
 
     ctx.windowManager._onMonitorsChanged();
+    settle();
 
     expect(reloadSpy).toHaveBeenCalledWith("monitors-changed");
   });

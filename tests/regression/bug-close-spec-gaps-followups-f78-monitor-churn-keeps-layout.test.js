@@ -42,8 +42,8 @@ import ForgeExtension from "../../extension.js";
  * reloads only once it has held for 15 seconds (unlocked; the dock dropped its link about
  * every 11 seconds, so 3 seconds fired between drops), a set that comes back only
  * renders (the render puts every window back where the tree has it), and the re-homes of
- * windows Mutter moved wait. Away from a lock a change applies at once, as before, so a
- * window moved to a monitor just plugged in stays there.
+ * windows Mutter moved wait. Away from a lock a change applied at once until F139, which
+ * waits 5 seconds there: see that test for why a window moved to a new monitor still stays.
  *
  * Review of the first version: the guard also blocked the settled reload's own re-homes
  * (reloadTree records the new set after re-tracking), so only a `window-entered-monitor`
@@ -232,12 +232,15 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     clock.mockRestore();
   });
 
-  it("applies a change at once once the grace after an unlock is over", () => {
+  it("applies a change after the short settle once the grace after an unlock is over", () => {
     const unlockedAt = Date.now();
     wm.noteUnlock();
     const clock = vi.spyOn(Date, "now").mockReturnValue(unlockedAt + 31000);
 
     dropMonitor1();
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(timers.find((t) => t.id === wm._monitorSettleId).interval).toBe(5000);
+    fireTimers();
 
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     clock.mockRestore();
@@ -270,8 +273,9 @@ describe("close-spec-gaps-followups:F78: a monitor set that drops and returns ke
     expect(reloadSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("applies a change at once away from a lock", () => {
+  it("applies a change after the short settle away from a lock", () => {
     dropMonitor1();
+    fireTimers();
 
     expect(reloadSpy).toHaveBeenCalledTimes(1);
     expect(wm._monitorSettleId).toBeFalsy();
